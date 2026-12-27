@@ -70,7 +70,7 @@ Each option is bought at its first trade after 14:00 UTC, hedged with the perpet
 
 {{bench_table}}
 
-Medians on an {{cpu}} in Docker, {{compiler}}, `{{flags}}`. Both sides do the same work and agree on the answers;
+Medians on a {{cpu}} in Docker, {{compiler}}, `{{flags}}`. Both sides do the same work and agree on the answers;
 the surface row averages {{bench_expiries}} expiries and {{bench_cells}} strikes per snapshot. **The gain is in the surface fit
 ({{speed_fit}} times faster on one thread).** For single prices NumPy is as fast, because its array functions already run
 compiled code.
@@ -96,7 +96,7 @@ compiled code.
 | `python/volsurf/data` | public Deribit client, forwards, filters |
 | `python/volsurf/study` | the two studies, bootstrap and controls |
 | `python/volsurf/reference.py` | independent NumPy/SciPy version, the speed baseline |
-| `results/` | every number above, written by `scripts/run_study.py` and `scripts/benchmark.py` |
+| `results/` | every number above, written by `run_study.py`, `benchmark.py` and `diagnostics.py` in `scripts/` |
 
 ## Checks
 

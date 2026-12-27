@@ -91,7 +91,7 @@ Each option is bought at its first trade after 14:00 UTC, hedged with the perpet
 | SSVI and SVI fits of one snapshot | 109.55 ms | 1.98 ms | 0.52 ms |
 | The same plus the arbitrage-free fit | not run | 6.31 ms | 1.68 ms |
 
-Medians on an 12th Gen Intel(R) Core(TM) i5-12450H in Docker, g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0, `-O3 -DNDEBUG (CMake Release, no -march)`. Both sides do the same work and agree on the answers;
+Medians on a 12th Gen Intel(R) Core(TM) i5-12450H in Docker, g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0, `-O3 -DNDEBUG (CMake Release, no -march)`. Both sides do the same work and agree on the answers;
 the surface row averages 5.7 expiries and 82 strikes per snapshot. **The gain is in the surface fit
 (55 times faster on one thread).** For single prices NumPy is as fast, because its array functions already run
 compiled code.
@@ -117,7 +117,7 @@ compiled code.
 | `python/volsurf/data` | public Deribit client, forwards, filters |
 | `python/volsurf/study` | the two studies, bootstrap and controls |
 | `python/volsurf/reference.py` | independent NumPy/SciPy version, the speed baseline |
-| `results/` | every number above, written by `scripts/run_study.py` and `scripts/benchmark.py` |
+| `results/` | every number above, written by `run_study.py`, `benchmark.py` and `diagnostics.py` in `scripts/` |
 
 ## Checks
 

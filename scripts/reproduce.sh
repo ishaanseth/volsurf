@@ -11,7 +11,7 @@ build=${BUILD_DIR:-/tmp/volsurf-build}
 cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$build"
 ctest --test-dir "$build" --output-on-failure -j"$(nproc)" | tail -4
-python -m pytest -q
+PYTHONPATH=python python -m pytest -q
 
 if [ ! -d data/processed/holdout ]; then
   for part in options futures dvol; do
