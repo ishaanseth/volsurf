@@ -25,13 +25,12 @@ struct SliceInput {
 
 struct FitConfig {
   double huber = 0.01;       ///< pseudo-Huber scale: one volatility point
-  double prior_sd = 0.15;    ///< s.d. (volatility) of the pull of a constrained slice towards SSVI
   double grid_width = 6.0;   ///< constraint grid |k| <= grid_width * sqrt(theta)
   int penalty_points = 41;   ///< grid used by the penalties
   int check_points = 193;    ///< finer grid used by the final check and repair
   double penalty = 30.0;     ///< weight of the hinge penalties
   double g_margin = 0.01;    ///< penalties start this far above g = 0
-  double repair_step = 0.1;  ///< how fast a violating slice is moved towards SSVI
+  double repair_step = 0.05; ///< how fast a violating slice is moved towards SSVI
 };
 
 struct FitInfo {
@@ -80,7 +79,7 @@ SsviFit fit_ssvi(std::span<const SliceInput> slices, const FitConfig& cfg = {});
 /// SVI with admissibility bounds only (positive variance, b > 0, |rho| < 1, s > 0).
 SviFit fit_svi(const SliceInput& slice, const Svi& start, double theta, const FitConfig& cfg = {});
 
-/// SVI slices with butterfly and calendar penalties, then checked and, where the check fails, blended
+/// SVI slices with butterfly, calendar and wing-slope penalties, then checked and, where the check fails, blended
 /// towards the SSVI fit until it passes. With every blend at 1 the surface is the SSVI fit, which
 /// has no arbitrage at any strike, so the repair always ends.
 std::vector<ConstrainedSlice> fit_constrained(std::span<const SliceInput> slices, const SsviFit& ssvi,

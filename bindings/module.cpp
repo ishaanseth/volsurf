@@ -126,7 +126,6 @@ PYBIND11_MODULE(_core, m) {
   py::class_<vs::FitConfig>(m, "FitConfig")
       .def(py::init<>())
       .def_readwrite("huber", &vs::FitConfig::huber)
-      .def_readwrite("prior_sd", &vs::FitConfig::prior_sd)
       .def_readwrite("grid_width", &vs::FitConfig::grid_width)
       .def_readwrite("penalty_points", &vs::FitConfig::penalty_points)
       .def_readwrite("check_points", &vs::FitConfig::check_points)

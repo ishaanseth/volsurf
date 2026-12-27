@@ -13,7 +13,6 @@ namespace {
 
 constexpr double kRhoMax = 0.999;
 constexpr double kLeeSlope = 1.99;  // Lee's bound on the slope of total variance is 2
-constexpr std::array<double, 9> kPriorZ{-3.0, -2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0, 3.0};
 
 double logistic(double x) noexcept { return 1.0 / (1.0 + std::exp(-x)); }
 
@@ -76,8 +75,8 @@ SviJacobian svi_jacobian(const Svi& v, std::span<const double> p, double s_min, 
 }
 
 struct Constraints {
-  const Svi* prior = nullptr;                 // SSVI slice, or null for an unconstrained fit
-  const ConstrainedSlice* previous = nullptr;  // shorter expiry, or null
+  bool active = false;                         // butterfly and wing-slope penalties
+  const ConstrainedSlice* previous = nullptr;  // calendar penalty against the shorter expiry, or null
 };
 
 SviFit fit_svi_impl(const SliceInput& in, const Svi& start, double theta, const Constraints& con,
@@ -85,21 +84,16 @@ SviFit fit_svi_impl(const SliceInput& in, const Svi& start, double theta, const 
   const double root_theta = std::sqrt(theta);
   const SviCoordinates coords{0.01 * root_theta};
   const std::size_t n_cells = in.cells.size();
-  const bool constrained = con.prior != nullptr;
+  const bool constrained = con.active;
   const auto n_grid = constrained ? static_cast<std::size_t>(cfg.penalty_points) : std::size_t{0};
-  const std::size_t n_prior = constrained ? kPriorZ.size() : 0;
   const std::size_t n_calendar = con.previous != nullptr ? n_grid : 0;
-  const std::size_t n_res = n_cells + n_prior + n_grid + n_calendar + (constrained ? 1 : 0);
+  const std::size_t n_res = n_cells + n_grid + n_calendar + (constrained ? 1 : 0);
 
   std::vector<double> grid(n_grid), floor_w(n_calendar);
   for (std::size_t i = 0; i < n_grid; ++i) {
     grid[i] = cfg.grid_width * root_theta * (2.0 * static_cast<double>(i) / static_cast<double>(n_grid - 1) - 1.0);
   }
   for (std::size_t i = 0; i < n_calendar; ++i) floor_w[i] = con.previous->jet(grid[i]).w;
-  std::array<double, kPriorZ.size()> prior_vol{};
-  for (std::size_t i = 0; i < n_prior; ++i) {
-    prior_vol[i] = std::sqrt(con.prior->w(kPriorZ[i] * root_theta) / in.t);
-  }
 
   const auto residuals = [&](std::span<const double> p, std::span<double> r, std::span<double> jac) {
     const Svi v = coords.decode(p);
@@ -110,28 +104,17 @@ SviFit fit_svi_impl(const SliceInput& in, const Svi& start, double theta, const 
       if (want) std::copy(d.begin(), d.end(), jac.begin() + static_cast<std::ptrdiff_t>(5 * row));
       ++row;
     };
-    const auto vol_row = [&](double k, double target, double scale, double huber) {
-      const SviJacobian j = svi_jacobian(v, p, coords.s_min, k);
+    // The Huber scale is applied before the weight, so a weight only changes a cell's importance.
+    for (const Cell& c : in.cells) {
+      const SviJacobian j = svi_jacobian(v, p, coords.s_min, c.k);
       const double vol = std::sqrt(std::max(j.value.w, 1e-14) / in.t);
+      const double root_weight = std::sqrt(c.weight);
       double slope = 1.0;
-      double value = (vol - target) * scale;
-      if (huber > 0.0) value = robust_residual(value, huber, slope);
-      const double chain = slope * scale / (2.0 * vol * in.t);
+      const double value = root_weight * robust_residual((vol - c.vol) / cfg.huber, 1.0, slope);
+      const double chain = root_weight * slope / (cfg.huber * 2.0 * vol * in.t);
       std::array<double, 5> d{};
       for (std::size_t a = 0; a < 5; ++a) d[a] = chain * j.d[a].w;
       put(value, d);
-    };
-    // The Huber scale is applied before the weight, so a weight only changes a cell's importance.
-    for (const Cell& c : in.cells) {
-      vol_row(c.k, c.vol, 1.0 / cfg.huber, 1.0);
-      const double w = std::sqrt(c.weight);
-      r[row - 1] *= w;
-      if (want) {
-        for (std::size_t a = 0; a < 5; ++a) jac[5 * (row - 1) + a] *= w;
-      }
-    }
-    for (std::size_t i = 0; i < n_prior; ++i) {
-      vol_row(kPriorZ[i] * root_theta, prior_vol[i], 1.0 / cfg.prior_sd, 0.0);
     }
     for (std::size_t i = 0; i < n_grid; ++i) {
       const double k = grid[i];
@@ -349,7 +332,7 @@ std::vector<ConstrainedSlice> fit_constrained(std::span<const SliceInput> slices
     check_cells(slices[i].cells);
     out[i].fallback = ssvi.params.slice(ssvi.theta[i]);
     const SviFit f = fit_svi_impl(slices[i], out[i].fallback, ssvi.theta[i],
-                                  {&out[i].fallback, i > 0 ? &out[i - 1] : nullptr}, cfg);
+                                  {true, i > 0 ? &out[i - 1] : nullptr}, cfg);
     out[i].svi = f.svi;
     out[i].info = f.info;
   }
