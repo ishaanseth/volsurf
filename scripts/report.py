@@ -167,6 +167,26 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
         for name, key in (("null", "no_effect"), ("dev", "development_days"), ("holdout", "holdout_days")):
             v[f"cover_{name}"] = f"{sim[f'coverage_{key}']:.0f}%"
         v["crash_curvature"] = f"{100 * top['curvature_share']:.0f}%"
+        planned, wider = (load("heston")[x] for x in ("planned", "wider_bounds"))
+        for name, d in (
+            ("diff", planned["differences_inside"]["heston_minus_ssvi"]),
+            ("diff3", planned["heston_minus_ssvi_from_3_days"]),
+            ("wider_diff", wider["differences_inside"]["heston_minus_ssvi"]),
+        ):
+            v[f"heston.{name}"] = f"{d['estimate']:+.3f} ({d['lo']:.3f} to {d['hi']:.3f})"
+        v["heston.kappa_bound"] = f"{planned['at_bound_by_parameter']['kappa']:.0f}%"
+        names = {"heston": "Heston", "ssvi": "SSVI", "constrained": "Constrained SVI"}
+        v["heston_table"] = table(
+            [
+                "Error, vol points",
+                "All",
+                *(f"{b['days_to_expiry'][0]:.0f}-{b['days_to_expiry'][1]:.0f} days" for b in planned["by_expiry"]),
+            ],
+            [
+                [label, f"{planned['inside_vol'][m]['estimate']:.3f}", *(f"{b[m]:.2f}" for b in planned["by_expiry"])]
+                for m, label in names.items()
+            ],
+        )
         v["power_23"], v["power_27"] = (f"{sim['power'][g]:.0f}%" for g in ("23%", "27%"))
     for p, r in results.items():
         q, h = r["q1"], r["q2"]

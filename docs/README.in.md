@@ -75,6 +75,18 @@ fitted smile.
 - In simulations with the two hedges swapped at random each day, a true reduction of 23% is found {{power_23}} of the time and one of 27% {{power_27}}, so a smaller benefit could
   have been missed.
 
+## Extension: Heston on the same strikes
+
+Heston has five parameters for all expiries of a snapshot together, where SSVI also has one level per expiry. On the 14:00 snapshot of
+every development day (the holdout was not used), with the cells, folds and scoring of Q1:
+
+{{heston_table}}
+
+- Heston minus SSVI: {{heston.diff}} points (95% interval), {{heston.diff3}} without expiries under three days.
+- `kappa` ends at its upper bound of 50 in {{heston.kappa_bound}} of the fits. With the bound raised to 1,000 (and
+  that of `xi` to 200) the difference is {{heston.wider_diff}}.
+- Heston, like SSVI, is free of static arbitrage by construction.
+
 ## Speed
 
 {{bench_table}}
