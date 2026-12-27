@@ -131,6 +131,7 @@ PYBIND11_MODULE(_core, m) {
       .def_readwrite("check_points", &vs::FitConfig::check_points)
       .def_readwrite("penalty", &vs::FitConfig::penalty)
       .def_readwrite("g_margin", &vs::FitConfig::g_margin)
+      .def_readwrite("gap_margin", &vs::FitConfig::gap_margin)
       .def_readwrite("repair_step", &vs::FitConfig::repair_step);
   m.def(
       "fit_snapshots",

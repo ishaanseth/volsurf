@@ -179,4 +179,22 @@ size and correct the design. They are not results, but they were seen:
 
 ## Changes after the first commit
 
-None.
+The text above is unchanged. Every change is listed here with what had been seen when it was made.
+
+**1. Before the development run** (28 December 2026), after test runs of the code on the first 7 and 70 days of
+Q1 and the first 150 days of Q2 in the development period:
+
+- *Constrained SVI is fitted jointly across expiries*, not one expiry at a time. In the 70-day test the
+  one-at-a-time fit let a steep short-expiry wing push every later expiry above its own quotes (interior error 5.3
+  points; 38% of slices needed the repair). It now starts from the SSVI surface and from the free SVI fits, instead
+  of the three starting points per slice.
+- *The repair's check grid* also covers all traded strikes of the expiry and the grid of the previous expiry, so
+  the calendar check is as fine as the shorter smile needs.
+- *Numerical safeguards in the shared optimiser:* `|m|` and `s` of an SVI slice stay within 25 at-the-money
+  standard deviations, steps are capped, the iteration cap is 200, and a residual that overflowed to zero is fixed.
+  Free SVI and SSVI are affected only where they had diverged.
+- *One control added:* a synthetic world where volatility falls when the price rises. There the minimum-variance
+  rule must show a gain, so a null result on real data cannot come from code that is unable to find one.
+
+Seen at that point, interior error over 70 days with the final code: flat 2.52, linear 0.82, SVI 0.68, SSVI 0.97,
+constrained SVI 0.67. Q2 over 88 scored days: `G` = 1.4%, 97.5% interval -6.8% to 6.8%.

@@ -74,16 +74,23 @@ class Client:
         raise RuntimeError(f"giving up after {self.max_tries} tries: {method} {params}: {reason}")
 
 
-def page_trades(fetch: Fetch, params: dict[str, Any], start_ms: int, end_ms: int, *,
-                method: str = "get_last_trades_by_currency_and_time",
-                page: int = PAGE) -> list[dict[str, Any]]:
+def page_trades(
+    fetch: Fetch,
+    params: dict[str, Any],
+    start_ms: int,
+    end_ms: int,
+    *,
+    method: str = "get_last_trades_by_currency_and_time",
+    page: int = PAGE,
+) -> list[dict[str, Any]]:
     """All trades with ``start_ms <= timestamp <= end_ms``, each once, in exchange order."""
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     cursor = start_ms
     while True:
-        res = fetch(method, {**params, "start_timestamp": cursor, "end_timestamp": end_ms,
-                             "count": page, "sorting": "asc"})
+        res = fetch(
+            method, {**params, "start_timestamp": cursor, "end_timestamp": end_ms, "count": page, "sorting": "asc"}
+        )
         trades = res["trades"]
         fresh = [t for t in trades if t["trade_id"] not in seen]
         seen.update(t["trade_id"] for t in fresh)

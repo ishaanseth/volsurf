@@ -25,11 +25,12 @@ struct SliceInput {
 
 struct FitConfig {
   double huber = 0.01;       ///< pseudo-Huber scale: one volatility point
-  double grid_width = 6.0;   ///< constraint grid |k| <= grid_width * sqrt(theta)
+  double grid_width = 6.0;   ///< constraint grid |k| <= grid_width * sqrt(theta), and the traded strikes
   int penalty_points = 41;   ///< grid used by the penalties
   int check_points = 193;    ///< finer grid used by the final check and repair
   double penalty = 30.0;     ///< weight of the hinge penalties
-  double g_margin = 0.01;    ///< penalties start this far above g = 0
+  double g_margin = 0.01;    ///< the butterfly penalty starts this far above g = 0
+  double gap_margin = 0.001; ///< the calendar penalty starts at this gap in total variance over theta
   double repair_step = 0.05; ///< how fast a violating slice is moved towards SSVI
 };
 
@@ -52,7 +53,6 @@ struct ConstrainedSlice {
   Svi svi{};
   Svi fallback{};
   double blend = 0.0;
-  FitInfo info;
 
   [[nodiscard]] Jet jet(double k) const noexcept {
     const Jet a = svi.jet(k);
@@ -76,22 +76,29 @@ double linear_total_variance(double t, std::span<const Cell> cells, double k);
 
 SsviFit fit_ssvi(std::span<const SliceInput> slices, const FitConfig& cfg = {});
 
-/// SVI with admissibility bounds only (positive variance, b > 0, |rho| < 1, s > 0).
+/// SVI with admissibility bounds only (positive variance, b > 0, |rho| < 1) and |m|, s within 25 standard deviations.
 SviFit fit_svi(const SliceInput& slice, const Svi& start, double theta, const FitConfig& cfg = {});
 
-/// SVI slices with butterfly, calendar and wing-slope penalties, then checked and, where the check fails, blended
-/// towards the SSVI fit until it passes. With every blend at 1 the surface is the SSVI fit, which
-/// has no arbitrage at any strike, so the repair always ends.
-std::vector<ConstrainedSlice> fit_constrained(std::span<const SliceInput> slices, const SsviFit& ssvi,
-                                              const FitConfig& cfg = {});
-
-/// Smallest value over the check grid of Durrleman's g, and of the total variance gap to ``previous``
-/// divided by theta (infinity when there is no previous slice).
+/// Smallest value over the check grid of Durrleman's g, and of the total variance gap to the previous
+/// expiry divided by theta (infinity for the first expiry).
 struct GridCheck {
   double min_g;
   double min_gap;
 };
-GridCheck check_slice(const ConstrainedSlice& slice, const ConstrainedSlice* previous, double theta,
-                      const FitConfig& cfg = {});
+GridCheck check_slice(const ConstrainedSlice& slice, const ConstrainedSlice* previous, std::span<const double> grid,
+                      std::span<const double> previous_grid, double theta);
+
+struct ConstrainedFit {
+  std::vector<ConstrainedSlice> slices;
+  std::vector<GridCheck> checks;  ///< after the repair
+  FitInfo info;
+};
+
+/// SVI slices fitted together with butterfly, calendar and wing-slope penalties, then checked and, where the
+/// check fails, blended towards the SSVI fit until it passes. With every blend at 1 the surface is the SSVI
+/// fit, which has no arbitrage at any strike, so the repair always ends. ``free`` holds the unconstrained SVI
+/// fits, used as one of the two starting points.
+ConstrainedFit fit_constrained(std::span<const SliceInput> slices, const SsviFit& ssvi, std::span<const Svi> free,
+                               const FitConfig& cfg = {});
 
 }  // namespace volsurf

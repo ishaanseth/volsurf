@@ -39,7 +39,7 @@ HOLDOUT_END = dt.date(2026, 12, 26)
 
 def expiry_ms(code: str) -> int:
     """'28MAR25' -> 08:00 UTC on that date, in epoch milliseconds."""
-    d = dt.datetime.strptime(code, "%d%b%y").replace(hour=EXPIRY_HOUR_UTC, tzinfo=dt.timezone.utc)
+    d = dt.datetime.strptime(code, "%d%b%y").replace(hour=EXPIRY_HOUR_UTC, tzinfo=dt.UTC)
     return int(d.timestamp() * 1000)
 
 
@@ -49,8 +49,9 @@ def parse_instruments(names: pd.Series) -> pd.DataFrame:
     parts = pd.Series(cat.cat.categories).str.split("-", expand=True)
     if parts.shape[1] != 4 or not (parts[0] == "BTC").all() or not parts[3].isin(["C", "P"]).all():
         raise ValueError("unexpected option name format")
-    table = pd.DataFrame({"expiry": [expiry_ms(e) for e in parts[1]], "strike": parts[2].astype(float),
-                          "is_call": parts[3] == "C"})
+    table = pd.DataFrame(
+        {"expiry": [expiry_ms(e) for e in parts[1]], "strike": parts[2].astype(float), "is_call": parts[3] == "C"}
+    )
     out = table.iloc[cat.cat.codes.to_numpy()].reset_index(drop=True)
     out.index = names.index
     return out
@@ -144,9 +145,29 @@ def clean_day(raw_day: pd.DataFrame, basis: dict[int, pd.Series]) -> pd.DataFram
     t["taker_buy"] = t["direction"] == "buy"
     t = add_forwards(t, basis)
     t["iv_exchange"] = t["iv"] / 100.0
-    return t[["trade_id", "trade_seq", "timestamp", "instrument_name", "expiry", "strike", "is_call", "tau", "price",
-              "amount", "taker_buy", "index_price", "basis", "forward", "fwd_listed", "off_book", "liquidation",
-              "mark_price", "iv_exchange"]]
+    return t[
+        [
+            "trade_id",
+            "trade_seq",
+            "timestamp",
+            "instrument_name",
+            "expiry",
+            "strike",
+            "is_call",
+            "tau",
+            "price",
+            "amount",
+            "taker_buy",
+            "index_price",
+            "basis",
+            "forward",
+            "fwd_listed",
+            "off_book",
+            "liquidation",
+            "mark_price",
+            "iv_exchange",
+        ]
+    ]
 
 
 def sequence_gaps(days: Iterable[pd.DataFrame]) -> dict[str, float]:
@@ -154,6 +175,11 @@ def sequence_gaps(days: Iterable[pd.DataFrame]) -> dict[str, float]:
     parts = [d.groupby("instrument_name")["trade_seq"].agg(["min", "max", "count", "nunique"]) for d in days]
     g = pd.concat(parts).groupby(level=0).agg({"min": "min", "max": "max", "count": "sum", "nunique": "sum"})
     span = g["max"] - g["min"] + 1
-    return {"instruments": int(len(g)), "trades": int(g["count"].sum()), "expected": int(span.sum()),
-            "missing": int((span - g["nunique"]).sum()), "duplicated": int((g["count"] - g["nunique"]).sum()),
-            "instruments_with_gaps": int((span != g["nunique"]).sum())}
+    return {
+        "instruments": int(len(g)),
+        "trades": int(g["count"].sum()),
+        "expected": int(span.sum()),
+        "missing": int((span - g["nunique"]).sum()),
+        "duplicated": int((g["count"] - g["nunique"]).sum()),
+        "instruments_with_gaps": int((span != g["nunique"]).sum()),
+    }

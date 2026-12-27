@@ -134,6 +134,14 @@ TEST(LevenbergMarquardt, RobustResidualIsPseudoHuber) {
   }
 }
 
+TEST(LevenbergMarquardt, RobustResidualKeepsGrowingWhereItsSquareOverflows) {
+  double slope = 0.0;
+  const double small = vs::robust_residual(1e10, 1.0, slope);
+  const double large = vs::robust_residual(1e200, 1.0, slope);
+  EXPECT_GT(large, small);
+  EXPECT_TRUE(std::isfinite(large));
+}
+
 TEST(Fit, RecoversNoiselessSsvi) {
   const vs::Ssvi truth{-0.25, 0.9, 0.42};
   const Snapshot s = synthetic(truth, 0.0, 1);
@@ -156,16 +164,45 @@ TEST(Fit, FreeSviRecoversNoiselessSvi) {
   for (const auto& c : cells) EXPECT_NEAR(std::sqrt(f.svi.w(c.k) / 0.08), c.vol, 1e-6);
 }
 
+std::vector<vs::Svi> free_slices(std::span<const vs::SliceInput> in, const vs::SsviFit& f) {
+  std::vector<vs::Svi> out;
+  for (std::size_t i = 0; i < in.size(); ++i) {
+    out.push_back(vs::fit_svi(in[i], f.params.slice(f.theta[i]), f.theta[i]).svi);
+  }
+  return out;
+}
+
+// The short expiry's wing, extended to k = 0.4, has the total variance of a volatility 0.21 above the long
+// expiry's quote. A fit that goes one expiry at a time would push the long expiry up by that much; the joint
+// fit has to share the misfit.
+TEST(Fit, SteepShortWingDoesNotSpoilTheLongExpiry) {
+  const vs::Svi near{0.0005, 0.12, 0.3, 0.0, 0.01}, far{0.012, 0.05, -0.1, 0.0, 0.25};
+  std::vector<vs::Cell> a, b;
+  for (double k = -0.08; k <= 0.081; k += 0.02) a.push_back({k, std::sqrt(near.w(k) / 0.01), 1.0});
+  for (double k = -0.4; k <= 0.41; k += 0.1) b.push_back({k, std::sqrt(far.w(k) / 0.1), 1.0});
+  const std::vector<vs::SliceInput> in{{0.01, a}, {0.1, b}};
+  const vs::SsviFit f = vs::fit_ssvi(in);
+  const auto out = vs::fit_constrained(in, f, free_slices(in, f));
+  for (const auto& c : b) EXPECT_NEAR(std::sqrt(out.slices[1].jet(c.k).w / 0.1), c.vol, 0.10);
+}
+
 TEST(Fit, ConstrainedSurfaceIsArbitrageFreeOnTheGridHoweverNoisyTheInput) {
   for (unsigned seed = 0; seed < 40; ++seed) {
     const Snapshot s = synthetic({-0.2, 1.0, 0.4}, 0.06, seed, 7);
     const auto in = s.input();
     const vs::SsviFit f = vs::fit_ssvi(in);
-    const auto out = vs::fit_constrained(in, f);
-    for (std::size_t i = 0; i < out.size(); ++i) {
-      const auto c = vs::check_slice(out[i], i > 0 ? &out[i - 1] : nullptr, f.theta[i]);
-      EXPECT_GE(c.min_g, -1e-12) << seed << " " << i << " blend " << out[i].blend;
-      EXPECT_GE(c.min_gap, -1e-12) << seed << " " << i << " blend " << out[i].blend;
+    const auto out = vs::fit_constrained(in, f, free_slices(in, f));
+    // A grid of our own: offset from the one the repair used, wider than the strikes, narrower than its range.
+    std::vector<double> grid;
+    for (std::size_t i = 0; i < in.size(); ++i) {
+      std::vector<double> previous = std::move(grid);
+      grid.clear();
+      for (int j = 0; j < 400; ++j) grid.push_back(5.0 * std::sqrt(f.theta[i]) * ((j + 0.37) / 200.0 - 1.0));
+      const auto c = vs::check_slice(out.slices[i], i > 0 ? &out.slices[i - 1] : nullptr, grid, previous, f.theta[i]);
+      EXPECT_GE(out.checks[i].min_g, 0.0) << seed << " " << i;
+      EXPECT_GE(out.checks[i].min_gap, 0.0) << seed << " " << i;
+      EXPECT_GE(c.min_g, -1e-4) << seed << " " << i << " blend " << out.slices[i].blend;
+      EXPECT_GE(c.min_gap, -1e-6) << seed << " " << i << " blend " << out.slices[i].blend;
     }
   }
 }
@@ -173,10 +210,11 @@ TEST(Fit, ConstrainedSurfaceIsArbitrageFreeOnTheGridHoweverNoisyTheInput) {
 TEST(Fit, ConstrainedStaysCloseToFreeOnCleanData) {
   const Snapshot s = synthetic({-0.2, 1.0, 0.4}, 0.002, 9, 15);
   const auto in = s.input();
-  const auto out = vs::fit_constrained(in, vs::fit_ssvi(in));
+  const vs::SsviFit f = vs::fit_ssvi(in);
+  const auto out = vs::fit_constrained(in, f, free_slices(in, f));
   for (std::size_t i = 0; i < in.size(); ++i) {
-    EXPECT_EQ(out[i].blend, 0.0);
-    for (const auto& c : in[i].cells) EXPECT_NEAR(std::sqrt(out[i].jet(c.k).w / in[i].t), c.vol, 0.01);
+    EXPECT_EQ(out.slices[i].blend, 0.0);
+    for (const auto& c : in[i].cells) EXPECT_NEAR(std::sqrt(out.slices[i].jet(c.k).w / in[i].t), c.vol, 0.01);
   }
 }
 

@@ -93,6 +93,7 @@ SurfaceColumns fit_snapshots(const SnapshotColumns& in, const FitConfig& cfg, un
   parallel_for(in.snap_start.size() - 1, 4, threads, [&](std::size_t begin, std::size_t end) {
     std::vector<Cell> cells;
     std::vector<SliceInput> slices;
+    std::vector<Svi> free;
     for (std::size_t s = begin; s < end; ++s) {
       const auto first = static_cast<std::size_t>(in.snap_start[s]);
       const auto last = static_cast<std::size_t>(in.snap_start[s + 1]);
@@ -107,6 +108,7 @@ SurfaceColumns fit_snapshots(const SnapshotColumns& in, const FitConfig& cfg, un
         slices.push_back({in.t[i], std::span<const Cell>(cells).subspan(a, b - a)});
       }
       const SsviFit ssvi = fit_ssvi(slices, cfg);
+      free.clear();
       for (std::size_t j = 0; j < slices.size(); ++j) {
         const std::size_t i = first + j;
         const Svi start = ssvi.params.slice(ssvi.theta[j]);
@@ -118,24 +120,24 @@ SurfaceColumns fit_snapshots(const SnapshotColumns& in, const FitConfig& cfg, un
         store(out.ssvi_slice, i, start);
         out.iterations[3 * i] = ssvi.info.iterations;
         out.converged[3 * i] = ssvi.info.converged ? 1 : 0;
-        if ((mask & kFitFree) != 0U) {
+        if (mask != 0U) {  // the constrained fit starts from the free one
           const SviFit f = fit_svi(slices[j], start, ssvi.theta[j], cfg);
+          free.push_back(f.svi);
           store(out.free_svi, i, f.svi);
           out.iterations[3 * i + 1] = f.info.iterations;
           out.converged[3 * i + 1] = f.info.converged ? 1 : 0;
         }
       }
       if ((mask & kFitConstrained) != 0U) {
-        const std::vector<ConstrainedSlice> con = fit_constrained(slices, ssvi, cfg);
-        for (std::size_t j = 0; j < con.size(); ++j) {
+        const ConstrainedFit con = fit_constrained(slices, ssvi, free, cfg);
+        for (std::size_t j = 0; j < con.slices.size(); ++j) {
           const std::size_t i = first + j;
-          store(out.constrained, i, con[j].svi);
-          out.blend[i] = con[j].blend;
-          out.iterations[3 * i + 2] = con[j].info.iterations;
-          out.converged[3 * i + 2] = con[j].info.converged ? 1 : 0;
-          const GridCheck g = check_slice(con[j], j > 0 ? &con[j - 1] : nullptr, ssvi.theta[j], cfg);
-          out.min_g[i] = g.min_g;
-          out.min_gap[i] = g.min_gap;
+          store(out.constrained, i, con.slices[j].svi);
+          out.blend[i] = con.slices[j].blend;
+          out.iterations[3 * i + 2] = con.info.iterations;
+          out.converged[3 * i + 2] = con.info.converged ? 1 : 0;
+          out.min_g[i] = con.checks[j].min_g;
+          out.min_gap[i] = con.checks[j].min_gap;
         }
       }
     }

@@ -11,9 +11,10 @@
 namespace volsurf {
 
 struct LmOptions {
-  int max_iter = 100;
-  double ftol = 1e-10;  ///< relative decrease of the cost
+  int max_iter = 200;
+  double ftol = 1e-8;   ///< relative decrease of the cost
   double xtol = 1e-10;  ///< relative step length
+  double max_step = 3.0;  ///< longer steps are refused: parameters are logs and logits, so 3 is already far
 };
 
 struct LmResult {
@@ -26,7 +27,7 @@ struct LmResult {
 /// fitting stays a plain least-squares problem. ``slope`` receives d out / d r.
 inline double robust_residual(double r, double c, double& slope) noexcept {
   const double u = r / c;
-  const double q = std::sqrt(1.0 + u * u);
+  const double q = std::hypot(1.0, u);  // u * u could overflow and turn a huge residual into zero
   // q - 1 = u^2 / (q + 1) avoids cancellation; out = r sqrt(2 / (q + 1))
   const double factor = std::sqrt(2.0 / (q + 1.0));
   slope = 1.0 / (q * factor);
@@ -58,42 +59,54 @@ inline bool cholesky_solve(std::vector<double>& a, std::vector<double>& b, std::
   return true;
 }
 
-/// Minimises 0.5 |r(p)|^2. ``fn(p, r, jac)`` fills the residuals and, when ``jac`` is not empty, the
-/// row-major Jacobian (residuals x parameters). ``p`` is updated in place and never gets worse.
+/// Normal equations of a least-squares problem, filled one residual at a time. A residual that depends
+/// on few parameters adds only their products, so block-structured problems stay cheap.
+class NormalEquations {
+ public:
+  explicit NormalEquations(std::size_t n) : n_(n), matrix_(n * n), gradient_(n) {}
+
+  void reset() noexcept {
+    std::fill(matrix_.begin(), matrix_.end(), 0.0);
+    std::fill(gradient_.begin(), gradient_.end(), 0.0);
+  }
+  /// Residual ``r`` whose derivatives are ``d`` for parameters first, first + 1, ... and zero elsewhere.
+  void add(double r, std::size_t first, std::span<const double> d) noexcept {
+    for (std::size_t a = 0; a < d.size(); ++a) {
+      gradient_[first + a] -= d[a] * r;
+      double* row = &matrix_[(first + a) * n_ + first];
+      for (std::size_t b = 0; b <= a; ++b) row[b] += d[a] * d[b];
+    }
+  }
+  [[nodiscard]] const std::vector<double>& matrix() const noexcept { return matrix_; }
+  [[nodiscard]] const std::vector<double>& gradient() const noexcept { return gradient_; }
+
+ private:
+  std::size_t n_;
+  std::vector<double> matrix_, gradient_;  // lower triangle of J'J, and -J'r
+};
+
+/// Minimises 0.5 |r(p)|^2. ``fn(p, eq)`` returns that cost and, when ``eq`` is not null, adds every
+/// residual to it (already reset). ``p`` is updated in place and never gets worse.
 template <class Fn>
-LmResult levenberg_marquardt(std::span<double> p, std::size_t residuals, Fn&& fn, const LmOptions& opt = {}) {
+LmResult minimise(std::span<double> p, Fn&& fn, const LmOptions& opt = {}) {
   const std::size_t n = p.size();
-  std::vector<double> r(residuals), jac(residuals * n), trial_r(residuals), trial(n), normal(n * n), grad(n), damped,
-      step;
-  const auto half_square = [](const std::vector<double>& v) {
-    double s = 0.0;
-    for (const double x : v) s += x * x;
-    return 0.5 * s;
-  };
+  std::vector<double> trial(n), damped, step;
+  NormalEquations eq(n);
   LmResult out;
-  fn(std::span<const double>(p), std::span<double>(r), std::span<double>(jac));
-  out.cost = half_square(r);
+  out.cost = fn(std::span<const double>(p), &eq);
   if (!std::isfinite(out.cost)) return out;
   double lambda = 1e-3;
   double growth = 2.0;
   for (out.iterations = 1; out.iterations <= opt.max_iter; ++out.iterations) {
-    std::fill(normal.begin(), normal.end(), 0.0);
-    std::fill(grad.begin(), grad.end(), 0.0);
-    for (std::size_t i = 0; i < residuals; ++i) {
-      const double* row = &jac[i * n];
-      for (std::size_t a = 0; a < n; ++a) {
-        grad[a] -= row[a] * r[i];
-        for (std::size_t b = 0; b <= a; ++b) normal[a * n + b] += row[a] * row[b];
-      }
-    }
+    const std::vector<double>& normal = eq.matrix();
+    const std::vector<double>& grad = eq.gradient();
     bool accepted = false;
     double gain = 0.0, step_size = 0.0, p_size = 0.0;
     for (int attempt = 0; attempt < 30 && !accepted; ++attempt) {
       damped = normal;
       step = grad;
       for (std::size_t a = 0; a < n; ++a) damped[a * n + a] += lambda * std::max(normal[a * n + a], 1e-12);
-      bool ok = cholesky_solve(damped, step, n);
-      double trial_cost = std::numeric_limits<double>::infinity();
+      const bool ok = cholesky_solve(damped, step, n);
       if (ok) {
         step_size = p_size = 0.0;
         double predicted = 0.0;
@@ -103,8 +116,8 @@ LmResult levenberg_marquardt(std::span<double> p, std::size_t residuals, Fn&& fn
           p_size = std::max(p_size, std::abs(p[a]));
           predicted += 0.5 * step[a] * (lambda * std::max(normal[a * n + a], 1e-12) * step[a] + grad[a]);
         }
-        fn(std::span<const double>(trial), std::span<double>(trial_r), std::span<double>());
-        trial_cost = half_square(trial_r);
+        const double trial_cost =
+            step_size <= opt.max_step ? fn(std::span<const double>(trial), nullptr) : std::numeric_limits<double>::infinity();
         if (std::isfinite(trial_cost) && trial_cost <= out.cost) {
           accepted = true;
           gain = out.cost - trial_cost;
@@ -126,9 +139,30 @@ LmResult levenberg_marquardt(std::span<double> p, std::size_t residuals, Fn&& fn
       out.converged = true;
       return out;
     }
-    fn(std::span<const double>(p), std::span<double>(r), std::span<double>(jac));
+    eq.reset();
+    fn(std::span<const double>(p), &eq);
   }
   return out;
+}
+
+/// The same for a dense problem: ``fn(p, r, jac)`` fills the residuals and, when ``jac`` is not empty,
+/// the row-major Jacobian (residuals x parameters).
+template <class Fn>
+LmResult levenberg_marquardt(std::span<double> p, std::size_t residuals, Fn&& fn, const LmOptions& opt = {}) {
+  const std::size_t n = p.size();
+  std::vector<double> r(residuals), jac(residuals * n);
+  return minimise(
+      p,
+      [&](std::span<const double> x, NormalEquations* eq) {
+        fn(x, std::span<double>(r), eq != nullptr ? std::span<double>(jac) : std::span<double>());
+        double cost = 0.0;
+        for (std::size_t i = 0; i < residuals; ++i) {
+          cost += 0.5 * r[i] * r[i];
+          if (eq != nullptr) eq->add(r[i], 0, std::span<const double>(jac).subspan(i * n, n));
+        }
+        return cost;
+      },
+      opt);
 }
 
 }  // namespace volsurf

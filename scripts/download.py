@@ -24,10 +24,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from volsurf.data.deribit import DAY_MS, HISTORY, LIVE, Client, page_trades  # noqa: E402
 
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
-UTC = dt.timezone.utc
+UTC = dt.UTC
 MIN_FREE_GB = 80  # stop downloading when the data disk has less than this left
-OPTION_COLS = ["trade_id", "trade_seq", "timestamp", "instrument_name", "price", "mark_price", "iv",
-               "index_price", "direction", "amount", "block_trade_id", "combo_id", "liquidation"]
+OPTION_COLS = [
+    "trade_id",
+    "trade_seq",
+    "timestamp",
+    "instrument_name",
+    "price",
+    "mark_price",
+    "iv",
+    "index_price",
+    "direction",
+    "amount",
+    "block_trade_id",
+    "combo_id",
+    "liquidation",
+]
 
 
 class DiskLow(RuntimeError):
@@ -72,12 +85,17 @@ def future_candles(client: Client, name: str, start: int, end: int) -> str:
     step = 3 * DAY_MS
     for s in range(start, end, step):
         check_disk()
-        r = client("get_tradingview_chart_data", {"instrument_name": name, "start_timestamp": s,
-                                                   "end_timestamp": min(s + step, end) - 1, "resolution": 1})
+        r = client(
+            "get_tradingview_chart_data",
+            {"instrument_name": name, "start_timestamp": s, "end_timestamp": min(s + step, end) - 1, "resolution": 1},
+        )
         if r.get("ticks"):
             parts.append(pd.DataFrame({k: r[k] for k in ("ticks", "open", "high", "low", "close", "volume")}))
-    df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(
-        columns=["ticks", "open", "high", "low", "close", "volume"])
+    df = (
+        pd.concat(parts, ignore_index=True)
+        if parts
+        else pd.DataFrame(columns=["ticks", "open", "high", "low", "close", "volume"])
+    )
     df = df.rename(columns={"ticks": "bar_start"}).drop_duplicates("bar_start").sort_values("bar_start")
     write(df, path)
     return f"{name} bars={len(df)}"
@@ -119,23 +137,64 @@ def main() -> int:
         return run([(option_day, client, a.start + dt.timedelta(days=i)) for i in range(n)], a.workers)
     if a.what == "futures":
         hist, client = Client(HISTORY, a.min_interval), Client(LIVE, a.min_interval)
-        listed = {i["instrument_name"]: i for flag in ("true", "false")
-                  for i in hist("get_instruments", {"currency": "BTC", "kind": "future", "expired": flag})}
-        listed |= {i["instrument_name"]: i for i in client("get_instruments", {
-            "currency": "BTC", "kind": "future", "expired": "false"})}
-        rows = [i for i in listed.values() if i["instrument_name"].startswith("BTC-")
-                and i["expiration_timestamp"] > lo and i["creation_timestamp"] < hi]
-        write(pd.DataFrame([{k: i.get(k) for k in ("instrument_name", "creation_timestamp",
-              "expiration_timestamp", "settlement_period", "taker_commission", "maker_commission")}
-              for i in rows]), RAW / "futures_instruments.parquet")
-        jobs = [(future_candles, client, i["instrument_name"], max(lo, i["creation_timestamp"] // 60000 * 60000),
-                 min(hi, i["expiration_timestamp"])) for i in rows]
+        listed = {
+            i["instrument_name"]: i
+            for flag in ("true", "false")
+            for i in hist("get_instruments", {"currency": "BTC", "kind": "future", "expired": flag})
+        }
+        listed |= {
+            i["instrument_name"]: i
+            for i in client("get_instruments", {"currency": "BTC", "kind": "future", "expired": "false"})
+        }
+        rows = [
+            i
+            for i in listed.values()
+            if i["instrument_name"].startswith("BTC-")
+            and i["expiration_timestamp"] > lo
+            and i["creation_timestamp"] < hi
+        ]
+        write(
+            pd.DataFrame(
+                [
+                    {
+                        k: i.get(k)
+                        for k in (
+                            "instrument_name",
+                            "creation_timestamp",
+                            "expiration_timestamp",
+                            "settlement_period",
+                            "taker_commission",
+                            "maker_commission",
+                        )
+                    }
+                    for i in rows
+                ]
+            ),
+            RAW / "futures_instruments.parquet",
+        )
+        jobs = [
+            (
+                future_candles,
+                client,
+                i["instrument_name"],
+                max(lo, i["creation_timestamp"] // 60000 * 60000),
+                min(hi, i["expiration_timestamp"]),
+            )
+            for i in rows
+        ]
         return run(jobs, a.workers)
     client = Client(LIVE, a.min_interval)
     parts = []
     for s in range(lo, hi, 30 * DAY_MS):
-        r = client("get_volatility_index_data", {"currency": "BTC", "start_timestamp": s,
-                                                  "end_timestamp": min(s + 30 * DAY_MS, hi) - 1, "resolution": 3600})
+        r = client(
+            "get_volatility_index_data",
+            {
+                "currency": "BTC",
+                "start_timestamp": s,
+                "end_timestamp": min(s + 30 * DAY_MS, hi) - 1,
+                "resolution": 3600,
+            },
+        )
         parts.append(pd.DataFrame(r["data"], columns=["bar_start", "open", "high", "low", "close"]))
     df = pd.concat(parts, ignore_index=True).drop_duplicates("bar_start").sort_values("bar_start")
     write(df, RAW / "dvol_1h.parquet")

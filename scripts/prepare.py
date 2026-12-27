@@ -72,8 +72,15 @@ def main() -> None:
             nofwd[part] += bad
             first.setdefault(part, day)
             last[part] = day
-    summary |= {"trades": rows, "own_future": listed, "no_forward": nofwd, "first_day": first, "last_day": last,
-                "futures_used": len(basis), "minutes_with_index": int(len(index_min))}
+    summary |= {
+        "trades": rows,
+        "own_future": listed,
+        "no_forward": nofwd,
+        "first_day": first,
+        "last_day": last,
+        "futures_used": len(basis),
+        "minutes_with_index": int(len(index_min)),
+    }
     (ROOT / "results").mkdir(exist_ok=True)
     (ROOT / "results" / "data_summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=1))
