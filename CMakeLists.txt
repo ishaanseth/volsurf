@@ -57,6 +57,10 @@ endif()
 
 if(VOLSURF_BUILD_PYTHON)
   find_package(Python 3.11 COMPONENTS Interpreter Development.Module REQUIRED)
+  if(NOT SKBUILD AND NOT pybind11_DIR)
+    execute_process(COMMAND ${Python_EXECUTABLE} -m pybind11 --cmakedir OUTPUT_VARIABLE pybind11_DIR
+                    OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+  endif()
   find_package(pybind11 CONFIG REQUIRED)
   pybind11_add_module(_core MODULE bindings/module.cpp)
   target_link_libraries(_core PRIVATE vscore)
