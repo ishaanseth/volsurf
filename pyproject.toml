@@ -24,6 +24,7 @@ cmake.define.VOLSURF_BUILD_BENCH = "OFF"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+pythonpath = ["python"]
 
 [tool.ruff]
 line-length = 120
