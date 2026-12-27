@@ -25,7 +25,7 @@ from volsurf.data.deribit import DAY_MS, HISTORY, LIVE, Client, page_trades  # n
 
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
 UTC = dt.UTC
-MIN_FREE_GB = 80  # stop downloading when the data disk has less than this left
+MIN_FREE_GB = 10  # stop downloading when the data disk has less than this left
 OPTION_COLS = [
     "trade_id",
     "trade_seq",

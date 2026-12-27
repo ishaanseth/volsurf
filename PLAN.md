@@ -212,3 +212,70 @@ constrained SVI 0.67. Q2 over 88 scored days: `G` = 1.4%, 97.5% interval -6.8% t
 - *Power.* On 339 development days the standard error of the log variance ratio is 0.061. For 182 holdout days that
   scales to about 0.083, so the 97.5% interval will be about +-0.19 wide and only a variance reduction of roughly
   23% would be found with 80% probability. A null result for Q2 is therefore weak evidence of no effect.
+
+**3. After an independent check of the mathematics, data flow, statistics and C++, before the rehearsal**
+(28 December 2026). The check included a separate implementation in plain Python, written from this plan without
+reading the engine: it found the same 46,012 hedged pairs with identical prices and fills, `G` = 4.4% against 4.3%, and
+the interior errors of flat, linear and SVI within 0.022 points on 41 days. The data were then prepared again and the
+forward check, the development run and all controls repeated with the corrected code.
+
+*Defects corrected*
+
+- *Implied-volatility solver.* For total volatility below about 0.04 one iteration step could overflow, and a value
+  up to 99% too low was returned as if it had converged. It affected 497 of 4,573,491 development volatilities
+  (1 in 9,000) and moved P1 by 0.0003 points. The correction was checked on 11.8 million round trips and against
+  40-digit arithmetic, and has its own tests.
+- *Futures candles priced at zero.* A newly listed future can start with candles that have volume but a price of
+  zero. Three of them gave one development trade a forward of zero; the holdout could have had more. The basis and
+  the hedge fills now ignore them.
+- *Interpolated basis.* For expiries without a listed future it was refreshed at the start of each hour, not at the
+  minute of the trade as planned (median effect 0.4 basis points).
+- *Vertical spreads were not tested.* A call must not cost more than one with a lower strike. On a finite range
+  convexity does not imply this, and about 0.4% of constrained SVI slices failed it far from the money while passing
+  every other test. The repair now checks it, and the arbitrage test reports it for every method and counts it in
+  the total. "Material" includes it for adjacent traded strikes.
+- *The calendar test on the wide range* only used the strikes within 4 standard deviations of the earlier expiry.
+  It now uses both expiries' ranges, which raises the violation shares of the methods that are not
+  arbitrage-free.
+- *The traded range* in the arbitrage test ran over the fitted strikes only. It now includes the strikes held out in
+  that fold, as planned.
+- *The holdout guard* now also requires that the forward check, development, controls and rehearsal were run with the
+  same source, compiled module and settings, and records hashes of the look-back days and of the futures. The
+  rehearsal cannot be repeated either.
+- *Convergence flag.* A fit that could not compute any step was reported as converged.
+
+*Statements agreed before the rehearsal*
+
+- *P1.* Allowed: "constrained SVI had a lower (or higher) interior error than linear interpolation by X points",
+  with free SVI and SSVI in the same table. On development data free SVI gains as much and SSVI, which is
+  arbitrage-free too, loses to linear interpolation. The gain therefore comes from the shape of SVI and not from
+  removing arbitrage, and will not be described otherwise. It is interpolation within the hour, not forecasting.
+- *P2.* The script writes one of five sentences: interval below zero, "increased variance"; covering zero, "not
+  detected at this sample size"; above zero but not without the most influential day, "depends on one day; no
+  claim"; above zero, but no better than on the same prices with constant volatility, exactly that; otherwise
+  "reduced variance in this period". Development and rehearsal are never pooled with the holdout or put in its place.
+
+*Additions, all descriptive*
+
+- *Same price path, constant volatility.* `G` depends on the path of the price: on development data a world whose
+  volatility never moves gives about 3%, against 4.3% for the real prices. The same calculation is now made for every
+  period next to P2, with the interval of the difference (same days resampled).
+- *Coverage.* In simulations built from development days, the 97.5% interval of P2 covers about 95% if there is
+  no effect and 82 to 88% if the days are like development, because a few days carry most of the variance. The
+  planned interval is kept; one stretched by 1.5 on the log scale is shown beside it.
+- *Power, corrected.* The same simulations give 71% power at a 23% reduction; 80% needs 26 to 27%.
+- *Noise yardstick* also averaged by day, like the errors it is compared with.
+
+*Points where the text above was not exact*
+
+- "A fold's strikes are removed from all expiries at once": the folds are dealt separately for each expiry, so the
+  same strike of a neighbouring expiry can be in the fit. Dealing whole strikes instead gave P1 = -0.134 instead of
+  -0.112 on 45 development days, so this does not flatter the result.
+- "Arbitrage-free" means, for constrained SVI, no butterfly, spread or calendar arbitrage on the check grid (6 standard
+  deviations and all traded strikes). Beyond it nothing is guaranteed; at 15 standard deviations 4% of slices have a
+  negative density somewhere. Only SSVI is free of arbitrage at every strike.
+- The 120 training days of the minimum-variance rule are counted by the day of the exit.
+- Not listed in change 1: the repair step went from 0.1 to 0.05, a pull of the constrained fit towards SSVI that this
+  plan never mentioned was removed, and the cost tolerance of all three SVI-type fits went from 1e-10 to 1e-8.
+- About half of the constrained fits stop at the cap of 200 iterations in a flat valley of the cost. With 2,000
+  iterations 96% converge, and the interior error over 20 development days changes from 0.5523 to 0.5522.

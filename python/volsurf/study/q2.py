@@ -39,7 +39,7 @@ def _pdf(x: np.ndarray) -> np.ndarray:
 
 def next_open(bars: pd.DataFrame, ms: np.ndarray) -> np.ndarray:
     """Open of the first traded one-minute bar that starts at or after ``ms``, within five minutes; else NaN."""
-    b = bars[bars["volume"] > 0]
+    b = bars[(bars["volume"] > 0) & (bars["open"] > 0)]
     start, opening = b["bar_start"].to_numpy(), b["open"].to_numpy()
     if len(start) == 0:
         return np.full(len(ms), np.nan)

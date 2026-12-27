@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from volsurf import _core, reference
+from volsurf.data import prepare as P
 from volsurf.data.prepare import DAY_MS, HOUR_MS, MIN_MS
 from volsurf.study import controls, q1, q2, stats
 from volsurf.study import trades as T
@@ -133,6 +134,28 @@ def test_hedge_fill_is_the_first_traded_bar_at_or_after_the_trade():
     )
     got = q2.next_open(bars, np.array([0, 1, 2 * MIN_MS, 3 * MIN_MS + 1, 9 * MIN_MS, 11 * MIN_MS + 1]))
     np.testing.assert_array_equal(got, [100, 102, 102, np.nan, 110, np.nan])
+
+
+def test_candles_priced_at_zero_are_ignored():
+    minutes = np.arange(8)
+    index = pd.Series(100.0, index=minutes)
+    price = np.array([0.0, 0, 0, 101, 101, 101, 101, 101])
+    bars = pd.DataFrame({"bar_start": minutes * MIN_MS, "open": price, "close": price, "volume": 1.0})
+    basis = P.basis_series(bars, index)
+    assert basis.index.tolist() == [8] and basis.tolist() == [1.01]  # five good bars are needed
+    assert q2.next_open(bars, np.array([0])).tolist() == [101.0]
+
+
+def test_interpolated_basis_is_the_one_known_at_the_minute_of_the_trade():
+    near, far = 40 * DAY_MS, 80 * DAY_MS
+    steps = pd.Series([1.01, 1.03], index=[600, 610])  # the far future's basis changes at minute 610
+    basis = {near: pd.Series([1.005], index=[600]), far: steps}
+    t = pd.DataFrame({"timestamp": np.array([609, 610]) * MIN_MS + 5, "expiry": 60 * DAY_MS, "index_price": 100.0})
+    got = P.add_forwards(t, basis)["basis"].to_numpy()
+    want = [np.exp(np.interp(60.0, [40, 80], np.log([1.005, b]))) for b in (1.01, 1.03)]
+    np.testing.assert_allclose(got, want, rtol=1e-12)
+    tomorrow = t.assign(expiry=near + DAY_MS)  # an expired future is skipped
+    assert np.isfinite(P.add_forwards(tomorrow, {60_000: steps} | basis)["basis"]).all()
 
 
 def pairs(days=100, per_day=30, seed=0):

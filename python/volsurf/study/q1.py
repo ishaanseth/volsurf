@@ -121,15 +121,17 @@ def violations(fit: T.Fitted, cells: pd.DataFrame) -> pd.DataFrame:
     s = fit.slices
     n = len(s)
     rows = np.arange(n)
-    lo, hi = fit.cells_k[s["first"].to_numpy()], fit.cells_k[s["last"].to_numpy() - 1]
+    own = fit.lookup(cells["snap"].to_numpy(), cells["expiry"].to_numpy())
+    ck, own = cells["k"].to_numpy()[own >= 0], own[own >= 0]
+    lo, hi = np.full(n, np.inf), np.full(n, -np.inf)  # the traded range, held-out strikes included
+    np.minimum.at(lo, own, ck)
+    np.maximum.at(hi, own, ck)
     has_prev = np.r_[False, s["snap"].to_numpy()[1:] == s["snap"].to_numpy()[:-1]]
     prev = np.maximum(rows - 1, 0)
     u = (np.arange(GRID) + GRID_OFFSET) / GRID
     reach = WIDE_SD * T.atm_vol(fit, rows) * np.sqrt(s["t"].to_numpy())
     grids = {"traded": lo[:, None] + (hi - lo)[:, None] * u, "wide": reach[:, None] * (2 * u - 1)}
 
-    own = fit.lookup(cells["snap"].to_numpy(), cells["expiry"].to_numpy())
-    ck, own = cells["k"].to_numpy()[own >= 0], own[own >= 0]
     triple = np.flatnonzero(own[2:] == own[:-2])
     double = np.flatnonzero(own[1:] == own[:-1])
     later = np.minimum(own + 1, n - 1)

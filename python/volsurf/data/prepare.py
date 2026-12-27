@@ -66,7 +66,7 @@ def index_by_minute(trades: pd.DataFrame) -> pd.Series:
 
 def basis_series(bars: pd.DataFrame, index_min: pd.Series) -> pd.Series:
     """Trailing median basis, keyed by the first minute in which it is known."""
-    b = bars[bars["volume"] > 0]
+    b = bars[(bars["volume"] > 0) & (bars["close"] > 0)]  # a new listing can start with candles priced at zero
     ratio = pd.Series(b["close"].to_numpy(), index=b["bar_start"].to_numpy() // MIN_MS)
     ratio = (ratio / index_min.reindex(ratio.index)).dropna().sort_index()
     if ratio.empty:
@@ -113,14 +113,16 @@ def add_forwards(t: pd.DataFrame, basis: dict[int, pd.Series]) -> pd.DataFrame:
     listed = np.isfinite(b)
     miss = np.flatnonzero(~listed)
     if miss.size:
-        hour = minute[miss] // 60 * 60
-        keys = pd.DataFrame({"h": hour, "e": exp[miss]})
-        exps = np.array(sorted(basis))
-        for (h, e), idx in keys.groupby(["h", "e"]).indices.items():
-            live = exps[(exps > h * MIN_MS) & (exps < h * MIN_MS + 400 * DAY_MS)]
-            logs = np.array([np.log(asof(basis[int(x)], np.array([h]))[0]) for x in live])
-            taus = (live - h * MIN_MS) / YEAR_MS
-            b[miss[idx]] = np.exp(interpolate_log_basis((e - h * MIN_MS) / YEAR_MS, taus, logs))
+        mins, which = np.unique(minute[miss], return_inverse=True)
+        now = mins * MIN_MS
+        exps = np.array(sorted(basis), dtype=np.int64)
+        exps = exps[(exps > now[0]) & (exps < now[-1] + 400 * DAY_MS)]
+        taus = (exps[None, :] - now[:, None]) / YEAR_MS  # an expired future has a negative time and is skipped
+        logs = np.full(taus.shape, np.nan)
+        for j, e in enumerate(exps):
+            logs[:, j] = np.log(asof(basis[int(e)], mins))
+        for (i, e), idx in pd.DataFrame({"i": which, "e": exp[miss]}).groupby(["i", "e"]).indices.items():
+            b[miss[idx]] = np.exp(interpolate_log_basis((e - now[i]) / YEAR_MS, taus[i], logs[i]))
     return t.assign(basis=b, forward=b * t["index_price"].to_numpy(), fwd_listed=listed)
 
 

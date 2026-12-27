@@ -14,7 +14,9 @@ ctest --test-dir "$build" --output-on-failure -j"$(nproc)" | tail -4
 python -m pytest -q
 
 if [ ! -d data/processed/holdout ]; then
-  python scripts/download.py
+  for part in options futures dvol; do
+    python scripts/download.py "$part" --start 2024-11-20 --end 2026-12-26
+  done
   python scripts/prepare.py
 fi
 python scripts/run_study.py reproduce
