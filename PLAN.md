@@ -317,3 +317,21 @@ Nothing was changed afterwards. Two things to know when reading it:
 - The margin of 1e-4 in the repair makes a violation between grid points unlikely, not impossible.
 - `scripts/diagnostics.py` was added after the run. It describes the largest day of the hedging result and simulates how
   often the P2 interval is right. It changes no result and no sentence chosen in advance.
+
+## Extension: Heston against SSVI (written before any Heston fit to this data)
+
+*Question.* How well does the Heston model, with five constant parameters for a whole snapshot, price held-out strikes compared
+with SSVI? This uses development days only. The holdout is not read again, and no result above depends on it.
+
+- **Data:** the 14:00 UTC snapshot of every development day, one of the six used in Q1, to keep the calibration affordable. Cells,
+  folds, weights, robust loss (scale one volatility point) and scoring are those of Q1.
+- **Fit:** `v0, kappa, vbar, xi, rho` by least squares in implied volatility over all expiries together, within the bounds 0.01 to 4 for
+  both variances, 0.05 to 50 for `kappa`, 0.05 to 20 for `xi`, and -0.95 to 0.95 for `rho`. Two fixed starting points (slow and fast mean
+  reversion); the lower training cost wins. No start uses another fold or snapshot.
+- **Primary number:** Heston minus SSVI, mean absolute error in volatility points on interior held-out strikes, averaged by day, with a
+  95% interval from the 5-day block bootstrap. If the interval excludes zero, the README says which is better and by how much; otherwise
+  that they cannot be told apart.
+- **Also reported:** the other methods on the same strikes, the error by time to expiry, the share of fits at a bound, the share that breaks
+  the Feller condition, and the day-to-day change of the parameters.
+- **Expected:** worse than SSVI, which has one free level per expiry where Heston has none, and most of all below three days, where a
+  diffusion cannot make a steep smile.
