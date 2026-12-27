@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  cpp:
+    name: C++ ${{ matrix.cxx }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cxx: g++-13, cc: gcc-13 }
+          - { cxx: clang++-18, cc: clang-18 }
+    env: { CXX: "${{ matrix.cxx }}", CC: "${{ matrix.cc }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgtest-dev libbenchmark-dev ninja-build
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVOLSURF_BUILD_PYTHON=OFF
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure -j4
+      - name: Benchmark smoke run
+        run: ./build/vs_bench --benchmark_min_time=0.05s
+
+  sanitizers:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ASan + UBSan, flag: VOLSURF_SANITIZE }
+          - { name: TSan, flag: VOLSURF_TSAN }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgtest-dev ninja-build
+      - run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -D${{ matrix.flag }}=ON
+          -DVOLSURF_BUILD_PYTHON=OFF -DVOLSURF_BUILD_BENCH=OFF
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure -j4
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install ".[dev]"
+      - name: Tests on synthetic data
+        run: python -m pytest -q
+      - name: Lint and types
+        if: matrix.python == '3.11'
+        run: |
+          ruff check python tests scripts
+          mypy

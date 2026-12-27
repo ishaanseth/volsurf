@@ -1,0 +1,38 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "volsurf"
+version = "0.1.0"
+description = "C++20 option pricing and arbitrage-free volatility surfaces, tested on Deribit BTC option trades"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Ishaan Seth" }]
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0", "scipy>=1.13", "pandas>=2.2", "pyarrow>=17"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "hypothesis>=6.100", "ruff>=0.6", "mypy>=1.11", "matplotlib>=3.9"]
+
+[tool.scikit-build]
+cmake.build-type = "Release"
+wheel.packages = ["python/volsurf"]
+cmake.define.VOLSURF_BUILD_TESTS = "OFF"
+cmake.define.VOLSURF_BUILD_BENCH = "OFF"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "NPY"]
+
+[tool.mypy]
+packages = ["volsurf"]
+mypy_path = "python"
+ignore_missing_imports = true
