@@ -231,7 +231,7 @@ def reproduce(tolerance: float = 1e-6) -> None:
         if name == "forward_check":
             new = controls.forward_check(dev)
         elif name == "controls":
-            new = run_controls(old["entrant"])
+            new = {"entrant": old["entrant"]} | run_controls(old["entrant"])
         else:
             new = score(name, None if name == "development" else old["entrant"])
         for skip in ("provenance", "seconds"):
