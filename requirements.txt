@@ -1,0 +1,11 @@
+numpy>=2.0,<3
+scipy>=1.13
+pandas>=2.2,<3
+pyarrow>=17
+matplotlib>=3.9
+pybind11>=2.13
+scikit-build-core>=0.10
+pytest>=8
+hypothesis>=6.100
+ruff>=0.6
+mypy>=1.11

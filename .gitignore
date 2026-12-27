@@ -1,0 +1,16 @@
+build/
+build-*/
+_skbuild/
+dist/
+.venv/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+*.so
+*.pyd
+# Market data is downloaded by `make data` and never committed.
+/data/
+/logs/
