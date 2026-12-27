@@ -4,7 +4,6 @@ import numpy as np
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from scipy.special import ndtr
-
 from volsurf import _core
 
 FORWARD = st.floats(1e3, 5e5)

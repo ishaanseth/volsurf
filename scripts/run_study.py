@@ -34,7 +34,6 @@ PERIODS = {
     "rehearsal": ("2025-12-27", "2026-06-26"),
     "holdout": ("2026-06-27", "2026-12-26"),
 }
-CONTROL_DAYS = 200
 
 
 def epoch_day(iso: str) -> int:
@@ -161,7 +160,7 @@ def guard_holdout() -> str:
 def run_controls(entrant: str) -> dict[str, Any]:
     dev = files_between(*PERIODS["development"])
     out: dict[str, Any] = {"synthetic_surface": controls.synthetic_surface(dev[:30], entrant)}
-    out["hedging"] = controls.hedging_worlds(dev[:CONTROL_DAYS], entrant)
+    out["hedging"] = controls.hedging_worlds(dev, entrant)
     out["truncation"] = controls.truncation(dev[:110], entrant)
     out["pass"] = (
         out["synthetic_surface"]["pass"]

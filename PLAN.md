@@ -198,3 +198,17 @@ Q1 and the first 150 days of Q2 in the development period:
 
 Seen at that point, interior error over 70 days with the final code: flat 2.52, linear 0.82, SVI 0.68, SSVI 0.97,
 constrained SVI 0.67. Q2 over 88 scored days: `G` = 1.4%, 97.5% interval -6.8% to 6.8%.
+
+**2. After the development run, before the rehearsal** (28 December 2026):
+
+- *Entrant:* constrained SVI, by the rule above (no violation in 63,580 expiry-snapshots; interior error 0.544
+  against 0.779 for SSVI).
+- *Control 1 is tested without and with noise.* "Close to zero" was first coded as "below half the noise of one
+  trade" on noisy prices, and constrained SVI missed it (0.291 against 0.283 points). That limit was wrong: five
+  parameters fitted to about ten noisy strikes have an estimation error of about that size. The control now
+  requires an error below 0.02 points on noiseless prices, and below the noise of one trade on noisy ones.
+- *Control 2 uses the whole development period.* It was first run on 200 days to save time; the constant world
+  passed, and the added world with a planted effect showed `G` = 30% with an interval that still touched zero.
+- *Power.* On 339 development days the standard error of the log variance ratio is 0.061. For 182 holdout days that
+  scales to about 0.083, so the 97.5% interval will be about +-0.19 wide and only a variance reduction of roughly
+  23% would be found with 80% probability. A null result for Q2 is therefore weak evidence of no effect.

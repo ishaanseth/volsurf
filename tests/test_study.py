@@ -3,8 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-
-from volsurf import _core
+from volsurf import _core, reference
 from volsurf.data.prepare import DAY_MS, HOUR_MS, MIN_MS
 from volsurf.study import controls, q1, q2, stats
 from volsurf.study import trades as T
@@ -18,8 +17,19 @@ def snapshot(noise=0.0, seed=0, strikes=14):
         t = days / 365
         k = np.sort(rng.uniform(-2, 2, strikes)) * 0.55 * np.sqrt(t)
         vol = controls.ssvi_vol(k, np.full(strikes, t)) + noise * rng.standard_normal(strikes)
-        rows.append(pd.DataFrame({"snap": 482402, "expiry": 482402 * HOUR_MS + days * DAY_MS, "strike": np.exp(k) * 1e5,
-                                  "k": k, "vol": vol, "n": 1, "t": t}))
+        rows.append(
+            pd.DataFrame(
+                {
+                    "snap": 482402,
+                    "expiry": 482402 * HOUR_MS + days * DAY_MS,
+                    "strike": np.exp(k) * 1e5,
+                    "k": k,
+                    "vol": vol,
+                    "n": 1,
+                    "t": t,
+                }
+            )
+        )
     c = pd.concat(rows, ignore_index=True)
     c["weight"] = T.weight(c["k"].to_numpy(), c["vol"].to_numpy(), c["t"].to_numpy(), c["n"].to_numpy())
     return c
@@ -33,7 +43,8 @@ def test_every_method_reproduces_a_smooth_surface_between_its_strikes():
     k = np.concatenate([np.linspace(fit.cells_k[a], fit.cells_k[b], 50) for a, b in zip(first, last, strict=True)])
     t = fit.slices["t"].to_numpy()[row]
     truth = controls.ssvi_vol(k, t)
-    for method, tolerance in (("ssvi", 1e-5), ("svi", 1e-4), ("constrained", 1e-3), ("linear", 0.06)):  # random gaps between strikes
+    # the strikes are random, so linear interpolation has some wide gaps to cross
+    for method, tolerance in (("ssvi", 1e-5), ("svi", 1e-4), ("constrained", 1e-3), ("linear", 0.06)):
         w, _ = T.total_variance(fit, method, row, k)
         assert np.abs(np.sqrt(w / t) - truth).max() < tolerance, method
 
@@ -76,8 +87,15 @@ def test_folds_are_balanced_deterministic_and_cover_each_strike_once():
 
 
 def test_cells_ignore_prices_without_volatility_but_keep_the_strike():
-    t = pd.DataFrame({"timestamp": 100 * HOUR_MS - 5, "expiry": 100 * HOUR_MS + 10 * DAY_MS, "k": [0.0, 0.0, 0.1, 0.2],
-                      "strike": [1.0, 1.0, 1.1, 1.2], "vol": [0.5, 0.7, np.nan, 0.6]})
+    t = pd.DataFrame(
+        {
+            "timestamp": 100 * HOUR_MS - 5,
+            "expiry": 100 * HOUR_MS + 10 * DAY_MS,
+            "k": [0.0, 0.0, 0.1, 0.2],
+            "strike": [1.0, 1.0, 1.1, 1.2],
+            "vol": [0.5, 0.7, np.nan, 0.6],
+        }
+    )
     c = T.build_cells(t, 2, 1, (1.0, 400.0))
     assert c["snap"].tolist() == [100] * 3
     np.testing.assert_allclose(c["vol"], [0.6, np.nan, 0.6])
@@ -85,8 +103,15 @@ def test_cells_ignore_prices_without_volatility_but_keep_the_strike():
 
 
 def test_merge_fills_uses_the_volume_weighted_price():
-    t = pd.DataFrame({"instrument_name": "X", "timestamp": [1, 1, 2], "taker_buy": True, "price": [1.0, 2.0, 5.0],
-                      "amount": [3.0, 1.0, 1.0]})
+    t = pd.DataFrame(
+        {
+            "instrument_name": "X",
+            "timestamp": [1, 1, 2],
+            "taker_buy": True,
+            "price": [1.0, 2.0, 5.0],
+            "amount": [3.0, 1.0, 1.0],
+        }
+    )
     m = T.merge_fills(t)
     assert m["price"].tolist() == [1.25, 5.0] and m["amount"].tolist() == [4.0, 1.0]
 
@@ -97,8 +122,13 @@ def test_snapshot_window_is_open_on_the_left_and_closed_on_the_right():
 
 
 def test_hedge_fill_is_the_first_traded_bar_at_or_after_the_trade():
-    bars = pd.DataFrame({"bar_start": np.arange(12) * MIN_MS, "open": np.arange(12.0) + 100,
-                         "volume": [1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1]})
+    bars = pd.DataFrame(
+        {
+            "bar_start": np.arange(12) * MIN_MS,
+            "open": np.arange(12.0) + 100,
+            "volume": [1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1],
+        }
+    )
     got = q2.next_open(bars, np.array([0, 1, 2 * MIN_MS, 3 * MIN_MS + 1, 9 * MIN_MS, 11 * MIN_MS + 1]))
     np.testing.assert_array_equal(got, [100, 102, 102, np.nan, 110, np.nan])
 
@@ -138,9 +168,24 @@ def test_hedging_error_is_the_marked_to_market_result_of_the_position():
     call = np.array([1], dtype=np.uint8)
     c0 = _core.inverse_price(np.array([f]), np.array([k]), np.array([tau]), np.array([vol]), call)[0]
     s = vol * np.sqrt(tau)
-    p = pd.DataFrame({"paired": [True], "h0": h0, "h1": h1, "is_call": True, "forward": f, "strike": k, "tau": tau,
-                      "vol": vol, "d1": np.log(f / k) / s + s / 2, "price": c0, "price_exit": c1, "timestamp": 0,
-                      "timestamp_exit": DAY_MS, "slope": -0.2})
+    p = pd.DataFrame(
+        {
+            "paired": [True],
+            "h0": h0,
+            "h1": h1,
+            "is_call": True,
+            "forward": f,
+            "strike": k,
+            "tau": tau,
+            "vol": vol,
+            "d1": np.log(f / k) / s + s / 2,
+            "price": c0,
+            "price_exit": c1,
+            "timestamp": 0,
+            "timestamp_exit": DAY_MS,
+            "slope": -0.2,
+        }
+    )
     e = q2.add_errors(p).iloc[0]
     contracts_usd = e["delta_black"] * h0  # notional of the short, fixed in USD
     future = contracts_usd * (1 / h1 - 1 / h0)  # coin result of a short inverse future
@@ -173,3 +218,32 @@ def test_variance_ratio_from_day_sums():
     _, sums = stats.day_sums(day, [a, a * a, b, b * b])
     assert stats.log_variance_ratio(sums.sum(axis=0)) == pytest.approx(np.log(a.var() / b.var()))
     assert q2.compare(day, a, b)["estimate"] == pytest.approx(1 - a.var() / b.var())
+
+
+def test_surface_fits_reach_the_same_cost_as_scipy():
+    c = snapshot(0.008, seed=3)
+    fit = T.fit_cells(c, _core.FitConfig())
+    owner = np.repeat(np.arange(4), 14)
+    t, k, vol, w = (c[x].to_numpy() for x in ("t", "k", "vol", "weight"))
+    p, cost = reference.fit_ssvi(owner, t, k, vol, w)
+    rho, eta, gamma, theta = reference.ssvi_decode(p)
+    np.testing.assert_allclose(fit.raw["theta"], theta, rtol=1e-4)
+    np.testing.assert_allclose(fit.raw["ssvi"][0], [rho, eta, gamma], atol=1e-3)
+    for i in range(4):
+        s = owner == i
+        start, th = reference.ssvi_slice(p, i)
+        _, best = reference.fit_svi(t[s][0], k[s], vol[s], w[s], start, th)
+        model = np.sqrt(T.svi_jet(np.tile(fit.raw["free_svi"][i], (14, 1)), k[s])[0] / t[s])
+        mine = 0.5 * (reference._robust(model - vol[s], w[s])[0] ** 2).sum()
+        assert mine <= best * (1 + 1e-4)
+
+
+def test_reference_volatility_solver_agrees():
+    rng = np.random.default_rng(5)
+    n = 5000
+    f, t, v = np.full(n, 1e5), rng.uniform(1 / 365, 1, n), rng.uniform(0.2, 1.5, n)
+    k = f * np.exp(rng.uniform(-3, 3, n) * v * np.sqrt(t))
+    call = k > f
+    p = _core.inverse_price(f, k, t, v, call.astype(np.uint8))
+    np.testing.assert_allclose(reference.inverse_price(f, k, t, v, call), p, atol=1e-14)
+    np.testing.assert_allclose(reference.implied_vol(p, f, k, t, call), v, atol=1e-9)

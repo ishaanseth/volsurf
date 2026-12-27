@@ -1,0 +1,59 @@
+{
+ "synthetic_surface": {
+  "days": 30,
+  "error_without_noise": {
+   "flat": 4.054152777132747,
+   "linear": 0.30439558286988,
+   "svi": 0.004804699597387488,
+   "ssvi": 0.005513455767682985,
+   "constrained": 0.004588133237422796
+  },
+  "error_with_noise": {
+   "flat": 4.0436003026288825,
+   "linear": 0.4532346584918313,
+   "svi": 0.30155752011307974,
+   "ssvi": 0.16332358850411052,
+   "constrained": 0.2906067979490291
+  },
+  "noise_true_rmse": 0.565685424949238,
+  "noise_recovered_rmse": 0.5764823096237476,
+  "pass": true
+ },
+ "hedging": {
+  "constant": {
+   "estimate": 0.030504693092696433,
+   "lo": -0.10376340727618372,
+   "hi": 0.11701716645375371,
+   "se_log_ratio": 0.048047188721031316,
+   "level": 0.975,
+   "days": 339,
+   "block": 5,
+   "pairs": 38385,
+   "pass": true
+  },
+  "leverage": {
+   "estimate": 0.33657332581868216,
+   "lo": 0.18912002778428127,
+   "hi": 0.4446992623124544,
+   "se_log_ratio": 0.07942730630409528,
+   "level": 0.975,
+   "days": 339,
+   "block": 5,
+   "pairs": 37446,
+   "pass": true
+  }
+ },
+ "truncation": {
+  "pairs_compared": 16517,
+  "coefficient_days": 28,
+  "forwards_compared": 5100,
+  "forward_day": "2025-01-15",
+  "pass": true,
+  "same": {
+   "pairs": true,
+   "coefficients": true,
+   "forwards": true
+  }
+ },
+ "pass": true
+}

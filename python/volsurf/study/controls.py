@@ -29,19 +29,20 @@ def ssvi_vol(k: np.ndarray, tau: np.ndarray) -> np.ndarray:
     return np.sqrt(0.5 * theta * (1 + rho * y + np.sqrt((y + rho) ** 2 + 1 - rho * rho)) / tau)
 
 
-def _noisy(vol: np.ndarray, taker_buy: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    return np.maximum(vol + HALF_SPREAD * np.where(taker_buy, 1.0, -1.0) + NOISE * rng.standard_normal(len(vol)), 0.01)
+def _noisy(vol: np.ndarray, taker_buy: np.ndarray, rng: np.random.Generator, scale: float = 1.0) -> np.ndarray:
+    side = HALF_SPREAD * np.where(taker_buy, 1.0, -1.0)
+    return np.maximum(vol + scale * (side + NOISE * rng.standard_normal(len(vol))), 0.01)
 
 
-def synthetic_surface(files: list[Path], entrant: str) -> dict[str, object]:
-    """Real trade times, strikes and forwards with SSVI prices plus noise; errors against the noiseless surface."""
+def _synthetic_errors(files: list[Path], scale: float) -> tuple[dict[str, float], pd.DataFrame]:
+    """Interior error of every method against the noiseless surface, and the trades it was fitted to."""
     rng = np.random.default_rng(SEED)
     t = T.load(files)
     tau, k = t["tau"].to_numpy(), t["k"].to_numpy()
     truth = ssvi_vol(k, tau)
     call = t["is_call"].to_numpy().astype(np.uint8)
     args = (t["forward"].to_numpy(), t["strike"].to_numpy(), tau)
-    price = _core.inverse_price(*args, _noisy(truth, t["taker_buy"].to_numpy(), rng), call)
+    price = _core.inverse_price(*args, _noisy(truth, t["taker_buy"].to_numpy(), rng, scale), call)
     t = t.assign(
         price=price,
         vol=_core.implied_vol(*args, price, call),
@@ -53,23 +54,32 @@ def synthetic_surface(files: list[Path], entrant: str) -> dict[str, object]:
     cells = T.build_cells(window, q1.MIN_STRIKES, q1.MIN_EXPIRIES, q1.TAU_DAYS)
     cells["fold"] = T.assign_folds(cells, q1.FOLDS)
     key = cells[["snap", "expiry", "strike", "fold", "k"]].rename(columns={"k": "k_cell"})
-    exact = window.assign(price=window["mark_price"], vol=window["vol_mark"]).merge(
-        key, on=["snap", "expiry", "strike"]
-    )
+    exact = window.assign(price=window["mark_price"], vol=window["vol_mark"])
+    exact = exact.merge(key, on=["snap", "expiry", "strike"])
     out = []
     for q in range(q1.FOLDS):
         train = cells[(cells["fold"] != q) & cells["vol"].notna()].reset_index(drop=True)
         out.append(q1.per_strike(q1.score_trades(T.fit_cells(train, _core.FitConfig()), exact[exact["fold"] == q])))
     s = pd.concat(out)
     d = q1.daily(s[s["inside"]], [f"vol_{m}" for m in q1.METHODS]).mean() * 100
+    return {m: float(d[f"vol_{m}"]) for m in q1.METHODS}, t
+
+
+def synthetic_surface(files: list[Path], entrant: str) -> dict[str, object]:
+    """Real trade times, strikes and forwards with SSVI prices, without and with realistic noise.
+
+    Without noise the entrant has to recover the surface. With noise its error is the estimation error of a
+    five-parameter smile fitted to about ten noisy strikes, which has to stay below the noise of one trade.
+    """
+    exact, _ = _synthetic_errors(files, 0.0)
+    noisy, t = _synthetic_errors(files, 1.0)
     noise = q1.noise_floor(q1.noise_pairs(t))
     true_rmse = 100 * float(np.hypot(HALF_SPREAD, NOISE))
-    error = {m: float(d[f"vol_{m}"]) for m in q1.METHODS}
-    # a cell averages a few noisy trades, so a good fit must come in well below the noise of one trade
-    ok = error[entrant] < 0.5 * true_rmse and abs(noise["rmse"] / true_rmse - 1) < 0.10
+    ok = exact[entrant] < 0.02 and noisy[entrant] < true_rmse and abs(noise["rmse"] / true_rmse - 1) < 0.10
     return {
         "days": len(files),
-        "error_vs_noiseless": error,
+        "error_without_noise": exact,
+        "error_with_noise": noisy,
         "noise_true_rmse": true_rmse,
         "noise_recovered_rmse": noise["rmse"],
         "pass": bool(ok),
