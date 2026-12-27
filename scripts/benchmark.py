@@ -197,7 +197,9 @@ def main() -> None:
         "ssvi_and_svi_1_thread": out["ssvi_and_svi_fit_us"]["scipy"]["median"]
         / out["ssvi_and_svi_fit_us"]["cpp_1"]["median"],
     }
-    (ROOT / "results" / "benchmark.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    (ROOT / "results" / f"{sys.argv[1] if len(sys.argv) > 1 else 'benchmark'}.json").write_text(
+        json.dumps(out, indent=1) + "\n", encoding="utf-8"
+    )
     print(json.dumps(out, indent=1))
 
 

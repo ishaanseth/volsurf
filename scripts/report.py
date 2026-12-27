@@ -257,7 +257,10 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
             f"{bench['ssvi_and_svi_fit_us']['expiries'] / bench['ssvi_and_svi_fit_us']['snapshots']:.1f}"
         )
         v["speed_fit"] = f"{bench['speedup']['ssvi_and_svi_1_thread']:.0f}"
-        v["scipy_repeats"] = str(bench["ssvi_and_svi_fit_us"]["scipy"]["repeats"])
+        again = load("benchmark_repeat")["ssvi_and_svi_fit_us"]
+        v["repeat_runs"] = str(again["scipy"]["repeats"])
+        v["repeat_scipy"], v["repeat_cpp"] = (f"{again[k]['median'] / 1000:.1f} ms" for k in ("scipy", "cpp_1"))
+        v["repeat_fit"] = f"{again['scipy']['median'] / again['cpp_1']['median']:.0f}"
         for name, key in (("fit_cpp", "cpp_1"), ("fit_scipy", "scipy")):
             v[name] = f"{bench['ssvi_and_svi_fit_us'][key]['median'] / 1000:.1f} ms"
         v["speed_iv"] = f"{bench['speedup']['implied_vol_1_thread']:.1f}"

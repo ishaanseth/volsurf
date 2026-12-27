@@ -309,7 +309,11 @@ difference between SSVI and linear interpolation is reported next to P1 in every
 **4. The holdout run** (28 December 2026). Scored once, with the source, compiled module and settings of the rehearsal.
 Nothing was changed afterwards. Two things to know when reading it:
 
-- Constrained SVI failed the calendar test in 1 of 18,600 smiles, within 4 standard deviations but not between traded
-  strikes. The repair works on a grid, so this can happen.
+- Constrained SVI failed the calendar test in 1 of 18,600 fits, within 4 standard deviations but not between traded
+  strikes. The test measures its range with the interpolated at-the-money volatility and the repair with that of SSVI. For
+  this expiry the two disagreed so much that the test reached beyond the 6 standard deviations of the repair.
+- Counts of "smiles" in changes 3 and 4 are fits: each smile is fitted five times, once per fold (3,720 smiles in the
+  holdout, 12,716 in development).
+- The margin of 1e-4 in the repair makes a violation between grid points unlikely, not impossible.
 - `scripts/diagnostics.py` was added after the run. It describes the largest day of the hedging result and simulates how
   often the P2 interval is right. It changes no result and no sentence chosen in advance.

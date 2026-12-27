@@ -47,7 +47,8 @@ competitor: it sees the order book of the very option being priced.
   surface by 1.196.
 - The errors are for pricing within the same hour. One hour later they rise to 0.971 points (linear 1.082).
 - "Within 4 sd" extends the test to strikes that did not trade. There the constrained surface failed in
-  1 of 18,600 fits (3,720 smiles, each fitted five times), on the calendar test.
+  1 of 18,600 fits (3,720 smiles, each fitted five times), on the calendar
+  test, at a strike beyond the range of the repair.
 - The test counts any violation above 1e-9 of the forward. Violations worth more than half a price tick between traded strikes occur in
   32.9% of fits for linear interpolation, 3.5% for SVI and none for the constrained surface.
 
@@ -87,7 +88,7 @@ fitted smile.
 - **The same rule in a world with constant volatility, on the same prices,** gives 3.0% in development, -2.8% in
   the rehearsal and -6.6% in the holdout. The real result cannot be told apart from it in any period.
 - The delta itself does the work: it removes 81% of the variance of the unhedged option.
-- In simulations a true reduction of 23% is found 70% of the time and one of 27% 80%, so a smaller benefit could
+- In simulations with the two hedges swapped at random each day, a true reduction of 23% is found 70% of the time and one of 27% 80%, so a smaller benefit could
   have been missed.
 
 ## Speed
@@ -99,10 +100,12 @@ fitted smile.
 | SSVI and SVI fits of one snapshot | 109.55 ms | 1.98 ms | 0.52 ms |
 | The same plus the arbitrage-free fit | not run | 6.31 ms | 1.68 ms |
 
-Medians on a 12th Gen Intel(R) Core(TM) i5-12450H in Docker, g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0, `-O3 -DNDEBUG (CMake Release, no -march)`. Both sides do the same work and agree on the answers. SciPy ran 1 times;
+Medians on a 12th Gen Intel(R) Core(TM) i5-12450H in Docker, g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0, `-O3 -DNDEBUG (CMake Release, no -march)`. Both sides do the same work and agree on the answers.
 the surface row averages 5.7 expiries and 82 strikes per snapshot. **The gain is in the surface fit
 (55 times faster on one thread).** For single prices NumPy is as fast, because its array functions already run
-compiled code.
+compiled code. The SciPy surface time above is one run. A second
+benchmark with 3 runs, on a slower day of the same laptop, gave 140.3 ms against 2.2 ms, 64 times; the lower
+figure is the one quoted.
 
 ## How it works
 
@@ -159,12 +162,12 @@ compiled code.
 ## Reproduce
 
 ```
-docker build -t volsurf-dev .
-docker run --rm --cpus 8 --memory 8g -v "$PWD:/work" volsurf-dev bash scripts/reproduce.sh
+docker build --platform linux/amd64 -t volsurf-dev .
+docker run --rm --platform linux/amd64 --cpus 8 --memory 8g -v "$PWD:/work" volsurf-dev bash scripts/reproduce.sh
 ```
 
-This builds and tests the engine, recomputes every stored number and compares it, then redraws the figures and this
-page. The first run downloads the trades from Deribit's public history server, which takes hours; raw data is not in
+This builds and tests the engine, recomputes and compares every number of both studies, then redraws the figures and this
+page. The benchmark is not rerun. On other processors rounding differs, and with it the last digits of the constrained fits. The first run downloads the trades from Deribit's public history server, which takes hours; raw data is not in
 the repository.
 
 As a library: `pip install .`, then
