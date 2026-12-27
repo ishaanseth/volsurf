@@ -206,7 +206,7 @@ def run_days(files: list[Path], cfg: _core.FitConfig | None = None) -> dict[str,
             fit = T.fit_cells(train, cfg)
             strikes.append(per_strike(score_trades(fit, now[now["fold"] == q])))
             later.append(per_strike(score_trades(fit, after[after["fold"] == q])))
-            checks.append(violations(fit, cells[cells["vol"].notna()]))
+            checks.append(violations(fit, cells))
             r = fit.raw
             fits.append(
                 pd.DataFrame(

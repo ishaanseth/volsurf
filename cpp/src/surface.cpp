@@ -114,6 +114,18 @@ std::vector<double> slice_grid(double theta, std::span<const Cell> cells, double
   return grid;
 }
 
+// Points k = 2 sqrt(theta) sinh(u) with u evenly spaced: dense at the money, nearly geometric in the wings.
+std::vector<double> wing_grid(double theta, std::span<const Cell> cells, double width, int points) {
+  const double unit = 2.0 * std::sqrt(theta);
+  const double reach = std::max(width * std::sqrt(theta), std::max(-cells.front().k, cells.back().k));
+  const double last = std::asinh(reach / unit);
+  std::vector<double> grid(static_cast<std::size_t>(points));
+  for (std::size_t i = 0; i < grid.size(); ++i) {
+    grid[i] = unit * std::sinh(last * (2.0 * static_cast<double>(i) / static_cast<double>(grid.size() - 1) - 1.0));
+  }
+  return grid;
+}
+
 double at_the_money_vol(std::span<const Cell> cells) {
   // Volatility at k = 0 by linear interpolation, or at the nearest strike.
   if (cells.front().k >= 0.0) return cells.front().vol;
@@ -272,17 +284,17 @@ SviFit fit_svi(const SliceInput& slice, const Svi& start, double theta, const Fi
   return best;
 }
 
-GridCheck check_slice(const ConstrainedSlice& slice, const ConstrainedSlice* previous, std::span<const double> grid,
-                      std::span<const double> previous_grid, double theta) {
+GridCheck check_slice(const ConstrainedSlice& slice, const ConstrainedSlice* previous, std::span<const double> wings,
+                      std::span<const double> common, double theta) {
   constexpr double inf = std::numeric_limits<double>::infinity();
   GridCheck out{inf, inf, inf};
-  for (const double k : grid) {
+  for (const double k : wings) {
     const Jet j = slice.jet(k);
     out.min_g = std::min(out.min_g, j.w > 0.0 ? durrleman_g(k, j) : -1.0);
     out.min_spread = std::min(out.min_spread, j.w > 0.0 ? spread_margin(k, j) : -1.0);
-    if (previous != nullptr) out.min_gap = std::min(out.min_gap, (j.w - previous->jet(k).w) / theta);
   }
-  for (const double k : previous_grid) out.min_gap = std::min(out.min_gap, (slice.jet(k).w - previous->jet(k).w) / theta);
+  if (previous == nullptr) return out;
+  for (const double k : common) out.min_gap = std::min(out.min_gap, (slice.jet(k).w - previous->jet(k).w) / theta);
   return out;
 }
 
@@ -378,13 +390,18 @@ ConstrainedFit fit_constrained(std::span<const SliceInput> slices, const SsviFit
   if (!std::isfinite(out.info.cost)) throw std::runtime_error("constrained SVI fit failed to evaluate");
   out.info.iterations = iterations;
 
-  // Penalties reduce violations but guarantee nothing; the repair does, on the check grid.
+  // Penalties reduce violations but guarantee nothing; the repair does, on the grids below.
+  std::vector<std::vector<double>> wings(n), common(n);
   for (std::size_t i = 0; i < n; ++i) {
-    grid[i] = slice_grid(ssvi.theta[i], slices[i].cells, cfg.grid_width, cfg.check_points);
+    wings[i] = wing_grid(ssvi.theta[i], slices[i].cells, cfg.wing_width, cfg.check_points);
+    if (i == 0) continue;
+    for (const std::size_t j : {i - 1, i}) {
+      const auto part = slice_grid(ssvi.theta[j], slices[j].cells, cfg.grid_width, cfg.check_points);
+      common[i].insert(common[i].end(), part.begin(), part.end());
+    }
   }
   const auto check = [&](std::size_t i) {
-    return i == 0 ? check_slice(out.slices[0], nullptr, grid[0], {}, ssvi.theta[0])
-                  : check_slice(out.slices[i], &out.slices[i - 1], grid[i], grid[i - 1], ssvi.theta[i]);
+    return check_slice(out.slices[i], i == 0 ? nullptr : &out.slices[i - 1], wings[i], common[i], ssvi.theta[i]);
   };
   const auto raise = [&](ConstrainedSlice& s) { s.blend = std::min(1.0, s.blend + cfg.repair_step); };
   const auto rounds = static_cast<int>(std::ceil(1.0 / cfg.repair_step) + 1.0) * static_cast<int>(n) + 1;
@@ -392,11 +409,14 @@ ConstrainedFit fit_constrained(std::span<const SliceInput> slices, const SsviFit
     bool clean = true;
     for (std::size_t i = 0; i < n; ++i) {
       const GridCheck c = check(i);
-      if ((c.min_g < 0.0 || c.min_spread < 0.0) && out.slices[i].blend < 1.0) {
+      // the margin fades out with the blend, because SSVI needs none and may have no room for one
+      const double margin = cfg.check_margin * (1.0 - out.slices[i].blend);
+      const double margin_gap = cfg.check_margin * (1.0 - (i == 0 ? 1.0 : std::min(out.slices[i].blend, out.slices[i - 1].blend)));
+      if ((c.min_g < margin || c.min_spread < margin) && out.slices[i].blend < 1.0) {
         raise(out.slices[i]);
         clean = false;
       }
-      if (c.min_gap < 0.0 && (out.slices[i].blend < 1.0 || out.slices[i - 1].blend < 1.0)) {
+      if (c.min_gap < margin_gap && (out.slices[i].blend < 1.0 || out.slices[i - 1].blend < 1.0)) {
         raise(out.slices[i]);
         raise(out.slices[i - 1]);
         clean = false;

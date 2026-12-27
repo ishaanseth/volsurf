@@ -215,9 +215,9 @@ constrained SVI 0.67. Q2 over 88 scored days: `G` = 1.4%, 97.5% interval -6.8% t
 
 **3. After an independent check of the mathematics, data flow, statistics and C++, before the rehearsal**
 (28 December 2026). The check included a separate implementation in plain Python, written from this plan without
-reading the engine: it found the same 46,012 hedged pairs with identical prices and fills, `G` = 4.4% against 4.3%, and
-the interior errors of flat, linear and SVI within 0.022 points on 41 days. The data were then prepared again and the
-forward check, the development run and all controls repeated with the corrected code.
+reading the engine: it found the same 46,012 hedged pairs with identical prices and fills, `G` = 4.4% against
+4.3%, and the interior errors of flat, linear and SVI within 0.022 points on 41 days. The data were then
+prepared again and the forward check, the development run and all controls repeated with the corrected code.
 
 *Defects corrected*
 
@@ -243,6 +243,22 @@ forward check, the development run and all controls repeated with the corrected 
   same source, compiled module and settings, and records hashes of the look-back days and of the futures. The
   rehearsal cannot be repeated either.
 - *Convergence flag.* A fit that could not compute any step was reported as converged.
+
+*The entrant, and a repair that did not reach far enough*
+
+With the corrected test constrained SVI no longer passed: 11 of 63,580 development smiles (27 when strikes whose
+trades have no implied volatility are included, as they now are) had a violation. By the rule above **the
+entrant would have been SSVI**, which has a higher interior error than linear interpolation (0.778 against
+0.663). All but one violation were butterflies or spreads, worth at most 4e-6 BTC on the test grid and once 6e-5
+BTC between two traded strikes, at held-out strikes 7 to 34 standard deviations from the money, where the
+repair, which stopped at 6, had not looked. The last was a calendar dip between two points of the repair's grid.
+As every choice is made on the development period, the repair was corrected rather than the entrant changed:
+butterflies and spreads are now checked out to 40 standard deviations, all grids have 577 points instead of 193,
+and a margin of 1e-4 covers what lies between them. The calendar check stays at 6 standard deviations of either
+expiry: at 40 it would force the wings of all expiries into order at strikes that do not exist, and 77% of
+smiles would be pulled towards SSVI. The correction was made to remove the violations and not to lower the
+error. It leaves none in the development period and pulls 12% of smiles towards SSVI instead of 5%. The
+difference between SSVI and linear interpolation is reported next to P1 in every period.
 
 *Statements agreed before the rehearsal*
 
@@ -271,9 +287,9 @@ forward check, the development run and all controls repeated with the corrected 
 - "A fold's strikes are removed from all expiries at once": the folds are dealt separately for each expiry, so the
   same strike of a neighbouring expiry can be in the fit. Dealing whole strikes instead gave P1 = -0.134 instead of
   -0.112 on 45 development days, so this does not flatter the result.
-- "Arbitrage-free" means, for constrained SVI, no butterfly, spread or calendar arbitrage on the check grid (6 standard
-  deviations and all traded strikes). Beyond it nothing is guaranteed; at 15 standard deviations 4% of slices have a
-  negative density somewhere. Only SSVI is free of arbitrage at every strike.
+- "Arbitrage-free" means, for constrained SVI, no butterfly or spread arbitrage out to 40 standard deviations and no
+  calendar arbitrage out to 6, on the check grids. Beyond them nothing is guaranteed. Only SSVI is free of arbitrage
+  at every strike.
 - The 120 training days of the minimum-variance rule are counted by the day of the exit.
 - Not listed in change 1: the repair step went from 0.1 to 0.05, a pull of the constrained fit towards SSVI that this
   plan never mentioned was removed, and the cost tolerance of all three SVI-type fits went from 1e-10 to 1e-8.

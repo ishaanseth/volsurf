@@ -25,9 +25,11 @@ struct SliceInput {
 
 struct FitConfig {
   double huber = 0.01;       ///< pseudo-Huber scale: one volatility point
-  double grid_width = 6.0;   ///< constraint grid |k| <= grid_width * sqrt(theta), and the traded strikes
+  double grid_width = 6.0;   ///< range of the penalties and of the calendar check, in units of sqrt(theta)
   int penalty_points = 41;   ///< grid used by the penalties
-  int check_points = 193;    ///< finer grid used by the final check and repair
+  double wing_width = 40.0;  ///< range of the final butterfly and spread check, same units
+  int check_points = 577;    ///< points of each grid of the final check; all grids cover the fitted strikes
+  double check_margin = 1e-4;  ///< required on the grid, so that nothing is hidden between its points
   double penalty = 30.0;     ///< weight of the hinge penalties
   double g_margin = 0.01;    ///< the butterfly penalty starts this far above g = 0
   double gap_margin = 0.001; ///< the calendar penalty starts at this gap in total variance over theta
@@ -86,8 +88,9 @@ struct GridCheck {
   double min_gap;     ///< total variance above the previous expiry over theta; infinity for the first expiry
   double min_spread;  ///< margin in -1 <= dC/dK <= 0, both sides divided by the density of d2 (vertical spreads)
 };
-GridCheck check_slice(const ConstrainedSlice& slice, const ConstrainedSlice* previous, std::span<const double> grid,
-                      std::span<const double> previous_grid, double theta);
+/// Butterflies and spreads are checked on ``wings``, the calendar condition against ``previous`` on ``common``.
+GridCheck check_slice(const ConstrainedSlice& slice, const ConstrainedSlice* previous, std::span<const double> wings,
+                      std::span<const double> common, double theta);
 
 struct ConstrainedFit {
   std::vector<ConstrainedSlice> slices;

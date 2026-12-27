@@ -79,6 +79,7 @@ SurfaceColumns fit_snapshots(const SnapshotColumns& in, const FitConfig& cfg, un
 
   const auto positive = [](double x) { return x > 0.0 && std::isfinite(x); };
   if (cfg.penalty_points < 2 || cfg.check_points < 2 || !positive(cfg.huber) || !positive(cfg.grid_width) ||
+      !positive(cfg.wing_width) || !(cfg.check_margin >= 0.0) ||
       !positive(cfg.penalty) || !(cfg.g_margin >= 0.0) || !(cfg.gap_margin >= 0.0) || !(cfg.repair_step > 1e-6) ||
       !(cfg.repair_step <= 1.0)) {
     throw std::invalid_argument("invalid FitConfig: a grid, scale or repair step is out of range");

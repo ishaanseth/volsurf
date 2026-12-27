@@ -41,9 +41,9 @@ def figure_q1(r: dict[str, Any], path: Path) -> None:
     q = r["q1"]
     fig, (left, right) = plt.subplots(1, 2, figsize=(9.6, 3.5), sharey=True, width_ratios=(1.5, 1))
     rows = range(len(ORDER))
-    left.axvspan(q["noise"]["mae_low"], q["noise"]["mae_high"], color=BAND, lw=0, zorder=0)
+    left.axvspan(q["noise"]["mae_low_by_day"], q["noise"]["mae_high_by_day"], color=BAND, lw=0, zorder=0)
     left.text(
-        sum(q["noise"][k] for k in ("mae_low", "mae_high")) / 2,
+        sum(q["noise"][k] for k in ("mae_low_by_day", "mae_high_by_day")) / 2,
         len(ORDER) - 0.42,
         "noise of\none trade ",
         ha="right",
@@ -171,7 +171,9 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
         v[f"{p}.P1_cut"] = f"{-100 * q['P1']['estimate'] / lin:.0f}%"
         v[f"{p}.vs_svi"] = span(q["differences_inside"][f"{e}_minus_svi"], 1, 3)
         v[f"{p}.vs_svi_all"] = span(q["differences_all"][f"{e}_minus_svi"], 1, 3)
-        v[f"{p}.noise"] = f"{q['noise']['mae_low']:.2f} to {q['noise']['mae_high']:.2f}"
+        v[f"{p}.noise"] = f"{q['noise']['mae_low_by_day']:.2f} to {q['noise']['mae_high_by_day']:.2f}"
+        for m in ("svi", e):
+            v[f"{p}.converged.{m}"] = f"{q['fits']['converged'][m]:.0f}%"
         v[f"{p}.trades_scored"], v[f"{p}.strikes_inside"] = f"{q['trades_scored']:,}", f"{q['strikes_inside']:,}"
         v[f"{p}.snapshots"], v[f"{p}.slices"] = f"{q['snapshots']:,}", f"{q['slices_tested']:,}"
         v[f"{p}.not_invertible"] = str(q["not_invertible"])
@@ -180,6 +182,14 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
         v[f"{p}.P2_without"] = f"{100 * h['influence']['G_without_it']:.1f}%"
         v[f"{p}.top5"] = f"{100 * h['influence']['top5_share']:.0f}%"
         v[f"{p}.smile"] = span(h["smile"], 100, 1, "%")
+        v[f"{p}.P2_widened"] = span(h["P2_widened"], 100, 1, "%")
+        v[f"{p}.claim"] = h["claim"]
+        v[f"{p}.same_path"] = f"{100 * h['same_path']['G']['estimate']:.1f}%"
+        v[f"{p}.beyond_path"] = span(h["same_path"]["real_minus_constant_log_ratio"], 1, 3)
+        v[f"{p}.top_day"] = h["influence"]["day"]
+        v[f"{p}.daily"] = "{:.3f} ({:.3f} to {:.3f})".format(
+            *(h["influence"][f"mean_daily_log_ratio{x}"] for x in ("", "_lo", "_hi"))
+        )
         v[f"{p}.pairs"], v[f"{p}.pair_days"] = f"{h['pairs']:,}", str(h["days"])
         v[f"{p}.paired"] = f"{h['paired_share']:.0f}%"
         for k in ("unhedged", "black", "mv"):
@@ -260,6 +270,7 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
                 "Days",
                 "Minimum variance (97.5% interval)",
                 "Without its most influential day",
+                "Same prices, constant volatility",
                 "Smile delta (95% interval)",
             ],
             [
@@ -269,6 +280,7 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
                     v[f"{p}.pair_days"],
                     v[f"{p}.P2"],
                     v[f"{p}.P2_without"],
+                    v[f"{p}.same_path"],
                     v[f"{p}.smile"],
                 ]
                 for p in PERIODS

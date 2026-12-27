@@ -14,7 +14,9 @@ class FitConfig:
     huber: float
     grid_width: float
     penalty_points: int
+    wing_width: float
     check_points: int
+    check_margin: float
     penalty: float
     g_margin: float
     gap_margin: float

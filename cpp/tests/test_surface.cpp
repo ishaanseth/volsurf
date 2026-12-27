@@ -213,19 +213,21 @@ TEST(Fit, ConstrainedSurfaceIsArbitrageFreeOnTheGridHoweverNoisyTheInput) {
     const auto in = s.input();
     const vs::SsviFit f = vs::fit_ssvi(in);
     const auto out = vs::fit_constrained(in, f, free_slices(in, f));
-    // A grid of our own: offset from the one the repair used, wider than the strikes, narrower than its range.
-    std::vector<double> grid;
+    // Finer grids of our own, almost to the ends of the ranges that were repaired.
+    const auto even = [](double reach) {
+      std::vector<double> grid;
+      for (int j = 0; j < 4000; ++j) grid.push_back(reach * ((j + 0.37) / 2000.0 - 1.0));
+      return grid;
+    };
     for (std::size_t i = 0; i < in.size(); ++i) {
-      std::vector<double> previous = std::move(grid);
-      grid.clear();
-      for (int j = 0; j < 400; ++j) grid.push_back(5.0 * std::sqrt(f.theta[i]) * ((j + 0.37) / 200.0 - 1.0));
-      const auto c = vs::check_slice(out.slices[i], i > 0 ? &out.slices[i - 1] : nullptr, grid, previous, f.theta[i]);
+      const double sd = std::sqrt(f.theta[i]);
+      const auto c = vs::check_slice(out.slices[i], i > 0 ? &out.slices[i - 1] : nullptr, even(39.0 * sd), even(5.9 * sd), f.theta[i]);
       EXPECT_GE(out.checks[i].min_g, 0.0) << seed << " " << i;
       EXPECT_GE(out.checks[i].min_gap, 0.0) << seed << " " << i;
       EXPECT_GE(out.checks[i].min_spread, 0.0) << seed << " " << i;
       EXPECT_GE(c.min_spread, 0.0) << seed << " " << i;
-      EXPECT_GE(c.min_g, -1e-4) << seed << " " << i << " blend " << out.slices[i].blend;
-      EXPECT_GE(c.min_gap, -1e-6) << seed << " " << i << " blend " << out.slices[i].blend;
+      EXPECT_GE(c.min_g, 0.0) << seed << " " << i << " blend " << out.slices[i].blend;
+      EXPECT_GE(c.min_gap, -1e-12) << seed << " " << i << " blend " << out.slices[i].blend;
     }
   }
 }

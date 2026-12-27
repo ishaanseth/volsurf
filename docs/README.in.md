@@ -53,7 +53,7 @@ the surface row averages {{bench_expiries}} expiries and {{bench_cells}} strikes
   It is within {{fwd_median}} basis points (median) of the forward implied by the exchange's own volatilities, against
   {{fwd_index}} for the bare index.
 - **Constrained SVI.** All expiries are fitted together with penalties for butterfly, calendar and wing violations, then
-  checked on a grid of 193 points per expiry and, where a check fails, blended towards SSVI, which is arbitrage-free by
+  checked on a fine grid (butterflies and spreads out to 40 standard deviations, calendar out to 6) and, where a check fails, blended towards SSVI, which is arbitrage-free by
   construction ({{holdout.blended}} of holdout smiles).
 - **Implied volatility.** Halley steps on a transformed price inside a shrinking bracket, using the out-of-the-money side.
 - **Heston** by a Fourier integral with a Black control variate, checked against published prices and a Monte Carlo
