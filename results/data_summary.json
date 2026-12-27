@@ -1,0 +1,30 @@
+{
+ "completeness": {
+  "instruments": 4464,
+  "trades": 1049032,
+  "expected": 1049032,
+  "missing": 0,
+  "duplicated": 0,
+  "instruments_with_gaps": 0
+ },
+ "trades": {
+  "fit": 1049032,
+  "holdout": 0
+ },
+ "own_future": {
+  "fit": 613710,
+  "holdout": 0
+ },
+ "no_forward": {
+  "fit": 303,
+  "holdout": 0
+ },
+ "first_day": {
+  "fit": "2024-11-21"
+ },
+ "last_day": {
+  "fit": "2025-01-31"
+ },
+ "futures_used": 18,
+ "minutes_with_index": 95753
+}
