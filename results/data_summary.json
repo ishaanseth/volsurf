@@ -12,11 +12,11 @@
   "holdout": 1538679
  },
  "own_future": {
-  "fit": 5158985,
-  "holdout": 1498659
+  "fit": 5158869,
+  "holdout": 1498658
  },
  "no_forward": {
-  "fit": 303,
+  "fit": 63,
   "holdout": 0
  },
  "first_day": {
