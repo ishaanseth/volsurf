@@ -1,45 +1,46 @@
 {
+ "entrant": "constrained",
  "synthetic_surface": {
   "days": 30,
   "error_without_noise": {
-   "flat": 4.054152777132747,
-   "linear": 0.30439558286988,
-   "svi": 0.004804699597387488,
-   "ssvi": 0.005513455767682985,
-   "constrained": 0.004588133237422796
+   "flat": 4.0542910575773385,
+   "linear": 0.3043876866904381,
+   "svi": 0.004812120863462794,
+   "ssvi": 0.005512589236143506,
+   "constrained": 0.004593365904805017
   },
   "error_with_noise": {
-   "flat": 4.0436003026288825,
-   "linear": 0.4532346584918313,
-   "svi": 0.30155752011307974,
-   "ssvi": 0.16332358850411052,
-   "constrained": 0.2906067979490291
+   "flat": 4.038966621998945,
+   "linear": 0.45532912977729095,
+   "svi": 0.29918567296063675,
+   "ssvi": 0.16012791672067644,
+   "constrained": 0.2882270616365287
   },
   "noise_true_rmse": 0.565685424949238,
-  "noise_recovered_rmse": 0.5764823096237476,
+  "noise_recovered_rmse": 0.5728119992355398,
   "pass": true
  },
  "hedging": {
   "constant": {
-   "estimate": 0.030504693092696433,
-   "lo": -0.10376340727618372,
-   "hi": 0.11701716645375371,
-   "se_log_ratio": 0.048047188721031316,
+   "estimate": 0.030460448148984298,
+   "lo": -0.10391076989551662,
+   "hi": 0.1169997036296283,
+   "se_log_ratio": 0.04805219380379447,
    "level": 0.975,
    "days": 339,
    "block": 5,
-   "pairs": 38385,
+   "pairs": 38386,
    "pass": true
   },
   "leverage": {
-   "estimate": 0.33657332581868216,
-   "lo": 0.18912002778428127,
-   "hi": 0.4446992623124544,
-   "se_log_ratio": 0.07942730630409528,
+   "estimate": 0.336584129043374,
+   "lo": 0.18917068189174202,
+   "hi": 0.44470904039960046,
+   "se_log_ratio": 0.07941527870442161,
    "level": 0.975,
    "days": 339,
    "block": 5,
-   "pairs": 37446,
+   "pairs": 37445,
    "pass": true
   }
  },
@@ -55,5 +56,137 @@
    "forwards": true
   }
  },
- "pass": true
+ "pass": true,
+ "provenance": {
+  "commit": "3d9e45a77400dacf71f3d65236f54b8cbeddbee6",
+  "uncommitted": [
+   "M results/development.json",
+   " M results/forward_check.json"
+  ],
+  "config": {
+   "fit": {
+    "check_margin": 0.0001,
+    "check_points": 577,
+    "g_margin": 0.01,
+    "gap_margin": 0.001,
+    "grid_width": 6.0,
+    "huber": 0.01,
+    "penalty": 30.0,
+    "penalty_points": 41,
+    "repair_step": 0.05,
+    "wing_width": 40.0
+   },
+   "periods": {
+    "development": [
+     "2024-11-21",
+     "2025-12-26"
+    ],
+    "rehearsal": [
+     "2025-12-27",
+     "2026-06-26"
+    ],
+    "holdout": [
+     "2026-06-27",
+     "2026-12-26"
+    ]
+   },
+   "q1": {
+    "SNAP_HOURS": [
+     2,
+     6,
+     10,
+     14,
+     18,
+     22
+    ],
+    "FOLDS": 5,
+    "MIN_STRIKES": 8,
+    "MIN_EXPIRIES": 2,
+    "TAU_DAYS": [
+     1.0,
+     400.0
+    ],
+    "MIN_VEGA": 0.01,
+    "METHODS": [
+     "flat",
+     "linear",
+     "svi",
+     "ssvi",
+     "constrained"
+    ],
+    "GRID": 101,
+    "GRID_OFFSET": 0.382,
+    "WIDE_SD": 4.0,
+    "BUTTERFLY_TOL": 1e-09,
+    "CALENDAR_TOL": 1e-08,
+    "HALF_TICK": 5e-05,
+    "TAU_EDGES": [
+     1.0,
+     3.0,
+     10.0,
+     35.0,
+     400.1
+    ],
+    "Z_EDGES": [
+     null,
+     -1.5,
+     -0.5,
+     0.5,
+     1.5,
+     null
+    ],
+    "MIN_DAYS_PER_CELL": 30,
+    "CHUNK_DAYS": 30
+   },
+   "q2": {
+    "DAY_MS": 86400000,
+    "HOUR_MS": 3600000,
+    "MIN_MS": 60000,
+    "YEAR_MS": 31536000000.0,
+    "WINDOW_HOURS": [
+     14,
+     16
+    ],
+    "MIN_TAU_DAYS": 2.0,
+    "MAX_FILL_DELAY_MS": 300000,
+    "FEE": 0.0005,
+    "HALF_SPREADS": [
+     5e-05,
+     0.0,
+     0.0002
+    ],
+    "TRAIN_DAYS": 120,
+    "MIN_TRAIN_DAYS": 60,
+    "RULES": [
+     "black",
+     "mv",
+     "smile"
+    ],
+    "TAU_EDGES": [
+     2.0,
+     7.0,
+     35.0,
+     400.0
+    ]
+   },
+   "trades": {
+    "DAY_MS": 86400000,
+    "HOUR_MS": 3600000,
+    "YEAR_MS": 31536000000.0,
+    "MIN_MARK": 0.0005,
+    "THREADS": 8
+   }
+  },
+  "source_sha256": "244727685cacd4f427f4f0b580453c5218eeedce704b83a8464bbcb30c81edfe",
+  "module_sha256": "2f39ce00b23f8e49f514c3e7c6f69730c4936fb7c111c514494a180b269e54d0",
+  "config_sha256": "71ad37f47c8abcf22fd8747f716c61d507db1dd3aaebda38ca581edd20149df3",
+  "options_sha256": "6e75639abe73c9ef8549aff4f3dec43f0df472c3556e361685e51f51a134d443",
+  "futures_sha256": "91db2e749bf549f8b9acfaef0673eeb61c486e75a97e77d54db519aa1a447d78",
+  "files": [
+   "2024-11-21",
+   "2025-12-26",
+   401
+  ],
+  "run_utc": "2026-12-27T19:41:10+00:00"
+ }
 }

@@ -1,54 +1,183 @@
 {
  "all": {
-  "trades": 542476,
-  "median_abs_bp": 1.2377278392999593,
-  "p95_abs_bp": 6.012972296592143,
-  "median_bp": 0.04808475408861946
+  "trades": 542572,
+  "median_abs_bp": 1.1691043551033837,
+  "p95_abs_bp": 5.693932652102937,
+  "median_bp": 0.026184192434005105
  },
  "own_future": {
-  "trades": 379993,
-  "median_abs_bp": 1.2639900911953683,
-  "p95_abs_bp": 5.508353845176072,
-  "median_bp": 0.05448525176807428
+  "trades": 379992,
+  "median_abs_bp": 1.2639410646486207,
+  "p95_abs_bp": 5.507733964853285,
+  "median_bp": 0.05453501463819891
  },
  "interpolated": {
-  "trades": 162483,
-  "median_abs_bp": 1.162937325509806,
-  "p95_abs_bp": 7.364781072175708,
-  "median_bp": 0.035456631615090495
+  "trades": 162580,
+  "median_abs_bp": 0.9416536267467772,
+  "p95_abs_bp": 6.311859046167076,
+  "median_bp": -0.014449217701890615
  },
  "index_instead_of_forward": {
-  "trades": 542476,
-  "median_abs_bp": 23.475379059027386,
-  "p95_abs_bp": 290.8244536233958,
-  "median_bp": -23.445019908713547
+  "trades": 542572,
+  "median_abs_bp": 23.481794369360195,
+  "p95_abs_bp": 290.8107763999675,
+  "median_bp": -23.449058683604157
  },
  "by_tau": {
   "1-3d": {
-   "trades": 129811,
-   "median_abs_bp": 0.8898415742192515,
-   "p95_abs_bp": 5.31425519722327,
-   "median_bp": 0.043083319413501776
+   "trades": 129848,
+   "median_abs_bp": 0.7766428070169471,
+   "p95_abs_bp": 4.986132878485252,
+   "median_bp": 0.013490339999453472
   },
   "3-10d": {
-   "trades": 112036,
-   "median_abs_bp": 1.1286929801039085,
-   "p95_abs_bp": 4.635000165928187,
-   "median_bp": 0.051840526920352896
+   "trades": 112034,
+   "median_abs_bp": 1.1155631206935044,
+   "p95_abs_bp": 4.564855379465517,
+   "median_bp": 0.04798729851241475
   },
   "10-35d": {
-   "trades": 155673,
-   "median_abs_bp": 1.4075061336468606,
-   "p95_abs_bp": 6.236919061146258,
-   "median_bp": 0.0686677962677972
+   "trades": 155687,
+   "median_abs_bp": 1.33125887733025,
+   "p95_abs_bp": 5.783408724082827,
+   "median_bp": 0.050115233692089506
   },
   "35-400d": {
-   "trades": 144956,
-   "median_abs_bp": 1.5457821242382739,
-   "p95_abs_bp": 6.897497457718686,
-   "median_bp": 0.029177882451954837
+   "trades": 145003,
+   "median_abs_bp": 1.4861462788702036,
+   "p95_abs_bp": 6.576956906597634,
+   "median_bp": 0.004083128556556263
   }
  },
  "days": 81,
- "pass": true
+ "pass": true,
+ "provenance": {
+  "commit": "3d9e45a77400dacf71f3d65236f54b8cbeddbee6",
+  "uncommitted": [],
+  "config": {
+   "fit": {
+    "check_margin": 0.0001,
+    "check_points": 577,
+    "g_margin": 0.01,
+    "gap_margin": 0.001,
+    "grid_width": 6.0,
+    "huber": 0.01,
+    "penalty": 30.0,
+    "penalty_points": 41,
+    "repair_step": 0.05,
+    "wing_width": 40.0
+   },
+   "periods": {
+    "development": [
+     "2024-11-21",
+     "2025-12-26"
+    ],
+    "rehearsal": [
+     "2025-12-27",
+     "2026-06-26"
+    ],
+    "holdout": [
+     "2026-06-27",
+     "2026-12-26"
+    ]
+   },
+   "q1": {
+    "SNAP_HOURS": [
+     2,
+     6,
+     10,
+     14,
+     18,
+     22
+    ],
+    "FOLDS": 5,
+    "MIN_STRIKES": 8,
+    "MIN_EXPIRIES": 2,
+    "TAU_DAYS": [
+     1.0,
+     400.0
+    ],
+    "MIN_VEGA": 0.01,
+    "METHODS": [
+     "flat",
+     "linear",
+     "svi",
+     "ssvi",
+     "constrained"
+    ],
+    "GRID": 101,
+    "GRID_OFFSET": 0.382,
+    "WIDE_SD": 4.0,
+    "BUTTERFLY_TOL": 1e-09,
+    "CALENDAR_TOL": 1e-08,
+    "HALF_TICK": 5e-05,
+    "TAU_EDGES": [
+     1.0,
+     3.0,
+     10.0,
+     35.0,
+     400.1
+    ],
+    "Z_EDGES": [
+     null,
+     -1.5,
+     -0.5,
+     0.5,
+     1.5,
+     null
+    ],
+    "MIN_DAYS_PER_CELL": 30,
+    "CHUNK_DAYS": 30
+   },
+   "q2": {
+    "DAY_MS": 86400000,
+    "HOUR_MS": 3600000,
+    "MIN_MS": 60000,
+    "YEAR_MS": 31536000000.0,
+    "WINDOW_HOURS": [
+     14,
+     16
+    ],
+    "MIN_TAU_DAYS": 2.0,
+    "MAX_FILL_DELAY_MS": 300000,
+    "FEE": 0.0005,
+    "HALF_SPREADS": [
+     5e-05,
+     0.0,
+     0.0002
+    ],
+    "TRAIN_DAYS": 120,
+    "MIN_TRAIN_DAYS": 60,
+    "RULES": [
+     "black",
+     "mv",
+     "smile"
+    ],
+    "TAU_EDGES": [
+     2.0,
+     7.0,
+     35.0,
+     400.0
+    ]
+   },
+   "trades": {
+    "DAY_MS": 86400000,
+    "HOUR_MS": 3600000,
+    "YEAR_MS": 31536000000.0,
+    "MIN_MARK": 0.0005,
+    "THREADS": 8
+   }
+  },
+  "source_sha256": "244727685cacd4f427f4f0b580453c5218eeedce704b83a8464bbcb30c81edfe",
+  "module_sha256": "2f39ce00b23f8e49f514c3e7c6f69730c4936fb7c111c514494a180b269e54d0",
+  "config_sha256": "71ad37f47c8abcf22fd8747f716c61d507db1dd3aaebda38ca581edd20149df3",
+  "options_sha256": "6e75639abe73c9ef8549aff4f3dec43f0df472c3556e361685e51f51a134d443",
+  "futures_sha256": "91db2e749bf549f8b9acfaef0673eeb61c486e75a97e77d54db519aa1a447d78",
+  "files": [
+   "2024-11-21",
+   "2025-12-26",
+   401
+  ],
+  "run_utc": "2026-12-27T19:39:06+00:00"
+ }
 }

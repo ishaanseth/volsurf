@@ -295,3 +295,13 @@ difference between SSVI and linear interpolation is reported next to P1 in every
   plan never mentioned was removed, and the cost tolerance of all three SVI-type fits went from 1e-10 to 1e-8.
 - About half of the constrained fits stop at the cap of 200 iterations in a flat valley of the cost. With 2,000
   iterations 96% converge, and the interior error over 20 development days changes from 0.5523 to 0.5522.
+
+*Seen at that point* (corrected development run, 401 days for Q1 and 339 for Q2):
+
+- P1 = -0.110 points, 97.5% interval -0.119 to -0.101. Interior error: flat 2.205, linear 0.663, SVI 0.545, SSVI
+  0.778, constrained SVI 0.552. SSVI minus linear +0.116. Constrained minus free SVI +0.007 (95%: 0.004 to 0.010) on
+  interior strikes and -0.344 on all held-out strikes. Before the longer repair these were 0.544 and about zero.
+- `G` = 4.3%, 97.5% interval -9.0% to 17.9%; -0.2% without 20 November 2025. On a typical day the minimum-variance
+  hedge was worse (mean daily log ratio of squared errors +0.051, 95%: 0.005 to 0.097). With constant volatility on the same
+  prices `G` = 3.0%, and the difference is not distinguishable from zero. The smile delta raised the variance by 9.3%.
+- By the sentences above, the development result for P2 is "not detected at this sample size".
