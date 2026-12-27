@@ -101,10 +101,10 @@ fitted smile.
 | The same plus the arbitrage-free fit | not run | 6.31 ms | 1.68 ms |
 
 Medians on a 12th Gen Intel(R) Core(TM) i5-12450H in Docker, g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0, `-O3 -DNDEBUG (CMake Release, no -march)`. Both sides do the same work and agree on the answers.
-the surface row averages 5.7 expiries and 82 strikes per snapshot. **The gain is in the surface fit
+The surface row averages 5.7 expiries and 82 strikes per snapshot. **The gain is in the surface fit
 (55 times faster on one thread).** For single prices NumPy is as fast, because its array functions already run
 compiled code. The SciPy surface time above is one run. A second
-benchmark with 3 runs, on a slower day of the same laptop, gave 140.3 ms against 2.2 ms, 64 times; the lower
+benchmark with 3 runs, later the same night when the laptop ran everything slower, gave 140.3 ms against 2.2 ms, 64 times; the lower
 figure is the one quoted.
 
 ## How it works

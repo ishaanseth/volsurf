@@ -80,10 +80,10 @@ fitted smile.
 {{bench_table}}
 
 Medians on a {{cpu}} in Docker, {{compiler}}, `{{flags}}`. Both sides do the same work and agree on the answers.
-the surface row averages {{bench_expiries}} expiries and {{bench_cells}} strikes per snapshot. **The gain is in the surface fit
+The surface row averages {{bench_expiries}} expiries and {{bench_cells}} strikes per snapshot. **The gain is in the surface fit
 ({{speed_fit}} times faster on one thread).** For single prices NumPy is as fast, because its array functions already run
 compiled code. The SciPy surface time above is one run. A second
-benchmark with {{repeat_runs}} runs, on a slower day of the same laptop, gave {{repeat_scipy}} against {{repeat_cpp}}, {{repeat_fit}} times; the lower
+benchmark with {{repeat_runs}} runs, later the same night when the laptop ran everything slower, gave {{repeat_scipy}} against {{repeat_cpp}}, {{repeat_fit}} times; the lower
 figure is the one quoted.
 
 ## How it works
