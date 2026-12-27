@@ -8,6 +8,7 @@ docs/README.in.md holds the text with {{name}} where a number goes, and this scr
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import re
 import sys
@@ -152,6 +153,18 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
     v["control_error"] = f"{ctl['synthetic_surface']['error_without_noise'][results['development']['entrant']]:.3f}"
     v["control_constant"] = span(ctl["hedging"]["constant"], 100, 0, "%")
     v["control_planted"] = span(ctl["hedging"]["leverage"], 100, 0, "%")
+    if extra := load("diagnostics"):
+        top, sim = extra["largest_day"], extra["simulated_interval"]
+        v["crash_fall"], v["crash_share"] = (
+            f"{-100 * top['change']:.0f}%",
+            f"{100 * top['share_of_squared_error']:.0f}%",
+        )
+        v["crash_from"], v["crash_to"] = f"{top['price_at_entry']:,.0f}", f"{top['price_at_exit']:,.0f}"
+        v["crash_day"] = dt.date.fromisoformat(top["day"]).strftime("%d %B %Y").lstrip("0")
+        v["coverage"] = "{:.0f}% to {:.0f}%".format(
+            *sorted((sim["coverage_no_effect"], sim["coverage_development_days"]))
+        )
+        v["power_23"], v["power_27"] = (f"{sim['power'][g]:.0f}%" for g in ("23%", "27%"))
     for p, r in results.items():
         q, h = r["q1"], r["q2"]
         e = r["entrant"]
@@ -184,6 +197,17 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
         v[f"{p}.smile"] = span(h["smile"], 100, 1, "%")
         v[f"{p}.P2_widened"] = span(h["P2_widened"], 100, 1, "%")
         v[f"{p}.claim"] = h["claim"]
+        for name, g in (("range", h["P2"]), ("wide", h["P2_widened"])):
+            v[f"{p}.G_{name}"] = f"{100 * g['lo']:.0f}% to {100 * g['hi']:.0f}%"
+        side = [
+            f"{100 * abs(h['P2'][k]):.0f}% {'lower' if h['P2'][k] > 0 else 'higher'}" for k in ("estimate", "hi", "lo")
+        ]
+        v[f"{p}.G_side"], v[f"{p}.G_sides"] = side[0], f"{side[1]} to {side[2]}"
+        v[f"{p}.wide_count"] = f"{q['arbitrage'][e]['wide_any'] * q['slices_tested'] / 100:.0f}"
+        v[f"{p}.P1_size"] = "{:.3f} points (97.5% interval {:.3f} to {:.3f})".format(
+            *(-q["P1"][k] for k in ("estimate", "hi", "lo"))
+        )
+        v[f"{p}.ssvi_loss"] = f"{q['differences_inside']['ssvi_minus_linear']['estimate']:.3f}"
         v[f"{p}.same_path"] = f"{100 * h['same_path']['G']['estimate']:.1f}%"
         v[f"{p}.beyond_path"] = span(h["same_path"]["real_minus_constant_log_ratio"], 1, 3)
         v[f"{p}.top_day"] = h["influence"]["day"]

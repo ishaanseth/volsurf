@@ -20,6 +20,7 @@ if [ ! -d data/processed/holdout ]; then
   python scripts/prepare.py
 fi
 python scripts/run_study.py reproduce
+python scripts/diagnostics.py >/dev/null
 python scripts/report.py
 git -c safe.directory='*' diff --stat -- README.md docs results
 echo "done: any file listed above differs from the committed one"

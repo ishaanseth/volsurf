@@ -305,3 +305,11 @@ difference between SSVI and linear interpolation is reported next to P1 in every
   hedge was worse (mean daily log ratio of squared errors +0.051, 95%: 0.005 to 0.097). With constant volatility on the same
   prices `G` = 3.0%, and the difference is not distinguishable from zero. The smile delta raised the variance by 9.3%.
 - By the sentences above, the development result for P2 is "not detected at this sample size".
+
+**4. The holdout run** (28 December 2026). Scored once, with the source, compiled module and settings of the rehearsal.
+Nothing was changed afterwards. Two things to know when reading it:
+
+- Constrained SVI failed the calendar test in 1 of 18,600 smiles, within 4 standard deviations but not between traded
+  strikes. The repair works on a grid, so this can happen.
+- `scripts/diagnostics.py` was added after the run. It describes the largest day of the hedging result and simulates how
+  often the P2 interval is right. It changes no result and no sentence chosen in advance.
