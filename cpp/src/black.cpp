@@ -194,24 +194,25 @@ double implied_total_vol(double coin_price, double forward, double strike, bool 
     const double t = 0.5 * s;
     const double e = density(h, t);
     const double vega = kInvSqrt2Pi * e;
-    double f = 0.0;           // transform at s minus target
-    double slope = 0.0;       // d transform / d b
-    double curvature = 0.0;   // (d2 transform / d b2) / slope
+    double f = 0.0;          // transform at s minus target
+    double first = 0.0;      // d f / d s
+    double curvature = 0.0;  // (d2 transform / d b2) / (d transform / d b) times the vega
+    // vega / b and vega / gap stay moderate even where numerator and denominator are close to underflow
     if (branch == Branch::kLower) {
       const double b = call.price(h, t, e);
       const double l = -std::log(b);
       f = 1.0 / std::sqrt(l) - target;
-      slope = 0.5 / (l * std::sqrt(l) * b);
-      curvature = (1.5 / l - 1.0) / b;
+      first = 0.5 / (l * std::sqrt(l)) * (vega / b);
+      curvature = (1.5 / l - 1.0) * (vega / b);
     } else if (branch == Branch::kMiddle) {
       f = call.price(h, t, e) - target;
-      slope = 1.0;
+      first = vega;
     } else {
       const double gap = call.gap(h, t, e);
       const double m = -std::log(gap / b_max);
       f = std::sqrt(m) - target;
-      slope = 0.5 / (std::sqrt(m) * gap);
-      curvature = (1.0 - 0.5 / m) / gap;
+      first = 0.5 / std::sqrt(m) * (vega / gap);
+      curvature = (1.0 - 0.5 / m) * (vega / gap);
     }
     if (f == 0.0) break;  // before the bracket update, which would otherwise exclude the root itself
     if (f > 0.0) {
@@ -219,10 +220,10 @@ double implied_total_vol(double coin_price, double forward, double strike, bool 
     } else {
       lo = std::max(lo, s);
     }
-    const double newton = -f / (slope * vega);
-    const double ratio = curvature * vega + (h * h / s - 0.25 * s);
+    const double newton = -f / first;
+    const double ratio = curvature + (h * h / s - 0.25 * s);
     const double denom = 1.0 + 0.5 * newton * ratio;
-    double next = s + (denom > 0.3 ? newton / denom : newton);
+    double next = s + (denom > 0.3 && std::isfinite(denom) ? newton / denom : newton);
     if (!(next >= lo && next <= hi)) next = std::isfinite(hi) ? 0.5 * (lo + hi) : 2.0 * s;
     const double step = std::abs(next - s);
     s = next;

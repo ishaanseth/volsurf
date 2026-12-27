@@ -136,6 +136,21 @@ TEST(ImpliedVol, RoundTripsOverTheWholeUsefulRange) {
   EXPECT_LE(worst_iterations, 9);
 }
 
+TEST(ImpliedVol, SmallTotalVolatilityFarFromTheMoney) {
+  // The first Halley step from the inflection point lands where the price is about 1e-307. An overflow there
+  // once produced a step of zero, which looked like convergence.
+  for (double s = 0.0005; s < 0.05; s *= 1.13) {
+    for (double z = 0.1; z < 12.0; z += 0.37) {
+      for (const bool call : {true, false}) {
+        const double k = std::exp(call ? z * s : -z * s);
+        const double price = vs::inverse_price(1.0, k, 1.0, s, call);
+        if (price < 1e-30) continue;
+        ASSERT_NEAR(vs::implied_vol(price, 1.0, k, 1.0, call) / s, 1.0, 1e-9) << "s=" << s << " z=" << z;
+      }
+    }
+  }
+}
+
 TEST(ImpliedVol, RejectsPricesOutsideTheArbitrageBounds) {
   const double f = 100.0;
   EXPECT_TRUE(std::isnan(vs::implied_vol(0.0, f, 110.0, 1.0, true)));
