@@ -11,8 +11,8 @@ Python bindings, tested on **{{trades}} real Deribit BTC option trades**. The st
    of the SVI curve, not from removing arbitrage: SVI without constraints scores {{holdout.inside.svi}}, and SSVI, which is
    arbitrage-free too but stiffer, scores {{holdout.inside.ssvi}} and loses to linear interpolation.
 2. **Removing arbitrage costs almost nothing where strikes trade**: {{holdout.vs_svi}} points against unconstrained SVI. Linear
-   interpolation has arbitrage between the traded strikes in {{holdout.arb.linear}} of smiles, unconstrained SVI in {{holdout.arb.svi}},
-   the constrained surface in none.
+   interpolation has arbitrage between the traded strikes in {{holdout.arb.linear}} of fits (worth more than half a price tick in
+   {{holdout.material.linear}}), unconstrained SVI in {{holdout.arb.svi}} ({{holdout.material.svi}}), the constrained surface in none.
 3. **No evidence that a smile-aware hedge helps.** With the minimum-variance delta the variance of the daily hedging error was
    {{holdout.G_side}} than with the plain Black delta (97.5% interval: {{holdout.G_sides}}). A reduction was {{holdout.claim}}. The sticky-smile
    delta was worse than Black in every period.
@@ -23,23 +23,26 @@ This is a measurement study, not a trading strategy.
 
 ![Error on held-out strikes and share of smiles with arbitrage](docs/q1_accuracy.png)
 
-Six times a day, every expiry's strikes are split into five parts; each part is priced by a surface fitted to the
-other four. Holdout, {{holdout_dates}}: {{holdout.snapshots}} snapshots, {{holdout.strikes_inside}} held-out
-strikes, {{holdout.trades_scored}} trades.
+Six times a day, the strikes of every expiry with at least 8 traded strikes in the past hour are split into five parts; each part is
+priced by a surface fitted to the other four. Holdout, {{holdout_dates}}: {{holdout.snapshots}} snapshots, {{holdout.strikes_scored}} held-out
+strikes ({{holdout.strikes_inside}} inside the fitted range), {{holdout.trades_scored}} trades.
 
 {{q1_table}}
 
-Errors are mean absolute errors on traded prices, for strikes inside the fitted range unless stated. The noise of a
-single trade is {{holdout.noise}} points, so nothing can score much below that. Deribit's mark is a yardstick, not a
+Errors are mean absolute errors on traded prices, for strikes inside the fitted range unless stated. A single
+trade is {{holdout.noise}} points from fair value on average, roughly the lowest score to expect (less for long expiries). Deribit's mark is a yardstick, not a
 competitor: it sees the order book of the very option being priced.
 
-- The ranking is the same in all three periods. Constrained SVI minus linear interpolation, in points: {{development.P1}}
+- The interior ranking is the same in all three periods. Constrained SVI minus linear interpolation, in points: {{development.P1}}
   in development, {{rehearsal.P1}} in the rehearsal, {{holdout.P1}} in the holdout.
+- SSVI minus linear interpolation (95% intervals): {{development.ssvi_diff}}, {{rehearsal.ssvi_diff}}, {{holdout.ssvi_diff}}.
 - Outside the fitted strikes the constraints matter: unconstrained SVI is off by {{holdout.outside.svi}} points, the constrained
   surface by {{holdout.outside.constrained}}.
 - The errors are for pricing within the same hour. One hour later they rise to {{holdout.next.constrained}} points (linear {{holdout.next.linear}}).
 - "Within 4 sd" extends the test to strikes that did not trade. There the constrained surface failed in
-  {{holdout.wide_count}} of {{holdout.slices}} smiles, on the calendar test.
+  {{holdout.wide_count}} of {{holdout.slices}} fits ({{holdout.smiles}} smiles, each fitted five times), on the calendar test.
+- The test counts any violation above 1e-9 of the forward. Violations worth more than half a price tick between traded strikes occur in
+  {{holdout.material.linear}} of fits for linear interpolation, {{holdout.material.svi}} for SVI and none for the constrained surface.
 
 Interior error by time to expiry and by strike (`z`, at-the-money standard deviations from the forward), constrained
 SVI / linear interpolation, in volatility points:
@@ -51,17 +54,22 @@ SVI / linear interpolation, in volatility points:
 ![Change in hedging-error variance by period, with two test worlds](docs/q2_hedging.png)
 
 Each option is bought at its first trade after 14:00 UTC, hedged with the perpetual, and closed at its first trade after
-14:00 the next day, after fees and spread. The score is the reduction in the variance of the hedging error.
+14:00 the next day. Costs are the fee and spread of the hedge; the option's own are the same for every rule and left out. The score is the
+reduction in the variance of the hedging error.
 
 {{q2_table}}
 
+The smile delta is compared with Black on the {{development.smile_share}}, {{rehearsal.smile_share}} and {{holdout.smile_share}} of pairs whose expiry had a
+fitted smile.
+
 - **A few days decide this result.** In the holdout five days hold {{holdout.top5}} of the squared hedging error. The largest alone holds
-  {{crash_share}}: from {{crash_day}} to the next day Bitcoin fell {{crash_fall}}, from {{crash_from}} to {{crash_to}} dollars. That
-  error comes from curvature, and no choice of delta removes it with one hedge a day.
+  {{crash_share}}: from {{crash_day}} to the next day Bitcoin fell {{crash_fall}}, from {{crash_from}} to {{crash_to}} dollars. About
+  {{crash_curvature}} of that day's error is curvature alone, the price move at an unchanged volatility; the rest involves the jump in implied
+  volatility.
 - On a typical day the minimum-variance hedge was worse than Black in the holdout: the mean daily log ratio of squared errors is
   {{holdout.daily}}, where above zero means worse.
-- **Most of the difference comes from the price path.** The same rule, on the same prices but with a volatility that never moves,
-  gives {{holdout.same_path}} in the holdout and {{development.same_path}} in development.
+- **The same rule in a world with constant volatility, on the same prices,** gives {{development.same_path}} in development, {{rehearsal.same_path}} in
+  the rehearsal and {{holdout.same_path}} in the holdout. The real result cannot be told apart from it in any period.
 - The delta itself does the work: it removes {{holdout.hedged_share}} of the variance of the unhedged option.
 - In simulations a true reduction of 23% is found {{power_23}} of the time and one of 27% {{power_27}}, so a smaller benefit could
   have been missed.
@@ -70,7 +78,7 @@ Each option is bought at its first trade after 14:00 UTC, hedged with the perpet
 
 {{bench_table}}
 
-Medians on a {{cpu}} in Docker, {{compiler}}, `{{flags}}`. Both sides do the same work and agree on the answers;
+Medians on a {{cpu}} in Docker, {{compiler}}, `{{flags}}`. Both sides do the same work and agree on the answers. SciPy ran {{scipy_repeats}} times;
 the surface row averages {{bench_expiries}} expiries and {{bench_cells}} strikes per snapshot. **The gain is in the surface fit
 ({{speed_fit}} times faster on one thread).** For single prices NumPy is as fast, because its array functions already run
 compiled code.
@@ -102,7 +110,8 @@ compiled code.
 
 - Prices to 12 digits in the far wings against 40-digit arithmetic; Greeks against finite differences; property tests for
   parity, monotonicity and price-volatility round trips; address, undefined-behaviour and thread sanitizers.
-- {{instruments}} instruments, {{missing}} missing trades: the exchange numbers each instrument's trades, and none is absent.
+- {{instruments}} instruments, {{missing}} missing trades: the exchange numbers each instrument's trades, and there is no gap between the first and
+  the last one downloaded.
 - Before the holdout: a synthetic surface is recovered to {{control_error}} points; the hedging test finds nothing in a world
   with constant volatility ({{control_constant}}) and finds a planted effect ({{control_planted}}); deleting later data
   changes no earlier forward, coefficient or hedge.
@@ -113,15 +122,18 @@ compiled code.
 - One asset, one exchange, two years. The holdout has a crash in it; other periods may look different.
 - Trades, not quotes. Trade prices include half a spread and are not simultaneous. Each is moved to its own forward, but the smile
   is assumed fixed within the hour.
+- An expiry needs 8 traded strikes and a snapshot two such expiries, so quiet hours drop out: {{holdout.snapshots}} of {{holdout.scheduled}} snapshots on
+  {{holdout.days}} of {{holdout.all_days}} holdout days qualified.
 - Only options that traded are scored, and a hedged pair needs a trade on both days: {{holdout.paired}} of entries have one, and
   those are shorter dated than the rest.
 - The hedge is set once a day, funding payments are ignored, and the futures half-spread (0.5 basis points) is an assumption.
-- The 97.5% interval for the hedging result is too narrow: in simulations it covers {{coverage}}, depending on how much single
-  days dominate. Stretched by half, it runs {{holdout.G_wide}}.
+- The 97.5% interval for the hedging result is too narrow. In simulations it covers {{cover_null}} when there is no effect and {{cover_dev}} on
+  resampled development days, but only {{cover_holdout}} on resampled holdout days, where a few days dominate. Stretched by half, it runs
+  {{holdout.G_wide}}, and the conclusion stays the same.
 - Constrained SVI is arbitrage-free on a grid, not at every strike. {{holdout.converged.constrained}} of its fits meet the stopping
   rule; the rest end at the iteration limit in a flat valley, which hardly moves the error (see [PLAN.md](PLAN.md)).
 - The rule that picks the main surface would have chosen SSVI until the repair was corrected on development data. The
-  whole story is in change 3 of [PLAN.md](PLAN.md), and SSVI is in every table.
+  whole story is in change 3 of [PLAN.md](PLAN.md), and SSVI is in the main table.
 
 ## Reproduce
 

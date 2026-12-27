@@ -172,7 +172,7 @@ def main() -> None:
     x = surface_inputs(files[:45])
     n, slices = len(x[0]) - 1, len(x[2])
     cfg = _core.FitConfig()
-    base, (ssvi, svi) = timed(lambda: scipy_surfaces(x), 1)
+    base, (ssvi, svi) = timed(lambda: scipy_surfaces(x), 3)
     one, raw = timed(lambda: _core.fit_snapshots(*x, cfg, free=True, constrained=False, threads=1), 9)
     many, _ = timed(lambda: _core.fit_snapshots(*x, cfg, free=True, constrained=False, threads=THREADS), 15)
     a, b = cpp_costs(x, raw)

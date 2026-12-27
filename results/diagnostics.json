@@ -4,7 +4,11 @@
   "share_of_squared_error": 0.5538976268275653,
   "price_at_entry": 51608.5,
   "price_at_exit": 42841.0,
-  "change": -0.16988480579749465
+  "change": -0.16988480579749465,
+  "curvature_share": 0.34782615085915014,
+  "volatility_share": 0.2921755860870527,
+  "cross_share": 0.3599982630537973,
+  "mv_against_black": 0.8476562052212617
  },
  "simulated_interval": {
   "repeats": 1000,
@@ -12,6 +16,7 @@
   "nominal": 97.5,
   "coverage_no_effect": 95.7,
   "coverage_development_days": 84.8,
+  "coverage_holdout_days": 64.3,
   "false_reduction": 1.9,
   "power": {
    "23%": 69.7,

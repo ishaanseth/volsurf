@@ -164,9 +164,9 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
         )
         v["crash_from"], v["crash_to"] = f"{top['price_at_entry']:,.0f}", f"{top['price_at_exit']:,.0f}"
         v["crash_day"] = dt.date.fromisoformat(top["day"]).strftime("%d %B %Y").lstrip("0")
-        v["coverage"] = "{:.0f}% to {:.0f}%".format(
-            *sorted((sim["coverage_no_effect"], sim["coverage_development_days"]))
-        )
+        for name, key in (("null", "no_effect"), ("dev", "development_days"), ("holdout", "holdout_days")):
+            v[f"cover_{name}"] = f"{sim[f'coverage_{key}']:.0f}%"
+        v["crash_curvature"] = f"{100 * top['curvature_share']:.0f}%"
         v["power_23"], v["power_27"] = (f"{sim['power'][g]:.0f}%" for g in ("23%", "27%"))
     for p, r in results.items():
         q, h = r["q1"], r["q2"]
@@ -206,6 +206,14 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
             f"{100 * abs(h['P2'][k]):.0f}% {'lower' if h['P2'][k] > 0 else 'higher'}" for k in ("estimate", "hi", "lo")
         ]
         v[f"{p}.G_side"], v[f"{p}.G_sides"] = side[0], f"{side[1]} to {side[2]}"
+        d = q["differences_inside"]["ssvi_minus_linear"]
+        v[f"{p}.ssvi_diff"] = f"{d['estimate']:+.3f} ({d['lo']:.3f} to {d['hi']:.3f})"
+        v[f"{p}.strikes_scored"] = f"{q['strikes_scored']:,}"
+        v[f"{p}.smiles"] = f"{q['slices_tested'] // 5:,}"
+        n = (dt.date.fromisoformat(r["last_day"]) - dt.date.fromisoformat(r["first_day"])).days + 1
+        v[f"{p}.days"], v[f"{p}.all_days"] = str(q["days"]), str(n)
+        v[f"{p}.scheduled"] = f"{6 * n:,}"
+        v[f"{p}.smile_share"] = f"{h['smile']['pairs_share']:.0f}%"
         v[f"{p}.wide_count"] = f"{q['arbitrage'][e]['wide_any'] * q['slices_tested'] / 100:.0f}"
         v[f"{p}.P1_size"] = "{:.3f} points (97.5% interval {:.3f} to {:.3f})".format(
             *(-q["P1"][k] for k in ("estimate", "hi", "lo"))
@@ -249,6 +257,7 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
             f"{bench['ssvi_and_svi_fit_us']['expiries'] / bench['ssvi_and_svi_fit_us']['snapshots']:.1f}"
         )
         v["speed_fit"] = f"{bench['speedup']['ssvi_and_svi_1_thread']:.0f}"
+        v["scipy_repeats"] = str(bench["ssvi_and_svi_fit_us"]["scipy"]["repeats"])
         for name, key in (("fit_cpp", "cpp_1"), ("fit_scipy", "scipy")):
             v[name] = f"{bench['ssvi_and_svi_fit_us'][key]['median'] / 1000:.1f} ms"
         v["speed_iv"] = f"{bench['speedup']['implied_vol_1_thread']:.1f}"
