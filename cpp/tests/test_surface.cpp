@@ -142,6 +142,27 @@ TEST(LevenbergMarquardt, RobustResidualKeepsGrowingWhereItsSquareOverflows) {
   EXPECT_TRUE(std::isfinite(large));
 }
 
+TEST(SpreadMargin, SignMatchesTheSlopeOfBlackPrices) {
+  // A wing slope close to 2 can keep g positive on a finite range while calls get dearer with the strike.
+  int negative = 0;
+  for (const vs::Svi& v : {vs::Svi{0.02, 0.1, -0.3, 0.0, 0.1}, vs::Svi{0.001, 1.6, 0.24, 0.0, 0.02},
+                           vs::Svi{0.05, 1.9, -0.04, 0.3, 0.2}}) {
+    for (double k = -1.5; k <= 1.5; k += 0.05) {
+      const auto call = [&](double strike) {
+        return vs::black_price(1.0, strike, 1.0, std::sqrt(v.w(std::log(strike))), true);
+      };
+      const double x = std::exp(k), h = 1e-6 * x;
+      const double slope = (call(x + h) - call(x - h)) / (2.0 * h);
+      const double distance = std::min(-slope, 1.0 + slope);  // to the nearer bound of [-1, 0]
+      if (std::abs(distance) < 1e-7) continue;
+      const double margin = vs::spread_margin(k, v.jet(k));
+      EXPECT_EQ(margin > 0.0, distance > 0.0) << k << " slope " << slope;
+      negative += margin < 0.0 ? 1 : 0;
+    }
+  }
+  EXPECT_GT(negative, 0);
+}
+
 TEST(Fit, RecoversNoiselessSsvi) {
   const vs::Ssvi truth{-0.25, 0.9, 0.42};
   const Snapshot s = synthetic(truth, 0.0, 1);
@@ -201,6 +222,8 @@ TEST(Fit, ConstrainedSurfaceIsArbitrageFreeOnTheGridHoweverNoisyTheInput) {
       const auto c = vs::check_slice(out.slices[i], i > 0 ? &out.slices[i - 1] : nullptr, grid, previous, f.theta[i]);
       EXPECT_GE(out.checks[i].min_g, 0.0) << seed << " " << i;
       EXPECT_GE(out.checks[i].min_gap, 0.0) << seed << " " << i;
+      EXPECT_GE(out.checks[i].min_spread, 0.0) << seed << " " << i;
+      EXPECT_GE(c.min_spread, 0.0) << seed << " " << i;
       EXPECT_GE(c.min_g, -1e-4) << seed << " " << i << " blend " << out.slices[i].blend;
       EXPECT_GE(c.min_gap, -1e-6) << seed << " " << i << " blend " << out.slices[i].blend;
     }

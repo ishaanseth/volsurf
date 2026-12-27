@@ -64,7 +64,7 @@ def test_arbitrage_test_passes_clean_surfaces_and_catches_planted_violations():
     fit = T.fit_cells(c, _core.FitConfig())
     v = q1.violations(fit, c)
     for m in ("flat", "ssvi", "constrained"):
-        assert not v[[f"{m}_traded_fly", f"{m}_wide_fly", f"{m}_traded_cal", f"{m}_wide_cal"]].to_numpy().any(), m
+        assert not v[[f"{m}_{g}_{x}" for g in ("traded", "wide") for x in ("fly", "spr", "cal")]].to_numpy().any(), m
 
     def planted(row, slice_):
         ssvi = fit.raw["ssvi_slice"].copy()
@@ -74,6 +74,8 @@ def test_arbitrage_test_passes_clean_surfaces_and_catches_planted_violations():
 
     kink = planted(1, [-0.004, 0.6, -0.7, 0.0, 0.01])  # negative density on the left of a sharp corner
     assert kink["ssvi_wide_fly"].tolist() == [False, True, False, False]
+    steep = planted(3, [0.06, 1.95, 0.0, 0.0, 0.05])  # calls get dearer with the strike in the far wing
+    assert steep["ssvi_wide_spr"].tolist() == [False, False, False, True]
     falls = planted(3, fit.raw["ssvi_slice"][2] * np.array([0.5, 0.5, 1, 1, 1]))  # less variance than expiry 2
     assert falls["ssvi_traded_cal"].tolist() == [False, False, False, True]
 

@@ -274,10 +274,12 @@ SviFit fit_svi(const SliceInput& slice, const Svi& start, double theta, const Fi
 
 GridCheck check_slice(const ConstrainedSlice& slice, const ConstrainedSlice* previous, std::span<const double> grid,
                       std::span<const double> previous_grid, double theta) {
-  GridCheck out{std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
+  constexpr double inf = std::numeric_limits<double>::infinity();
+  GridCheck out{inf, inf, inf};
   for (const double k : grid) {
     const Jet j = slice.jet(k);
     out.min_g = std::min(out.min_g, j.w > 0.0 ? durrleman_g(k, j) : -1.0);
+    out.min_spread = std::min(out.min_spread, j.w > 0.0 ? spread_margin(k, j) : -1.0);
     if (previous != nullptr) out.min_gap = std::min(out.min_gap, (j.w - previous->jet(k).w) / theta);
   }
   for (const double k : previous_grid) out.min_gap = std::min(out.min_gap, (slice.jet(k).w - previous->jet(k).w) / theta);
@@ -390,7 +392,7 @@ ConstrainedFit fit_constrained(std::span<const SliceInput> slices, const SsviFit
     bool clean = true;
     for (std::size_t i = 0; i < n; ++i) {
       const GridCheck c = check(i);
-      if (c.min_g < 0.0 && out.slices[i].blend < 1.0) {
+      if ((c.min_g < 0.0 || c.min_spread < 0.0) && out.slices[i].blend < 1.0) {
         raise(out.slices[i]);
         clean = false;
       }

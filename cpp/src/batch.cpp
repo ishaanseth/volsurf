@@ -87,6 +87,7 @@ SurfaceColumns fit_snapshots(const SnapshotColumns& in, const FitConfig& cfg, un
   out.blend.assign(n_slices, nan);
   out.min_g.assign(n_slices, nan);
   out.min_gap.assign(n_slices, nan);
+  out.min_spread.assign(n_slices, nan);
   out.iterations.assign(3 * n_slices, 0);
   out.converged.assign(3 * n_slices, 0);
 
@@ -138,6 +139,7 @@ SurfaceColumns fit_snapshots(const SnapshotColumns& in, const FitConfig& cfg, un
           out.converged[3 * i + 2] = con.info.converged ? 1 : 0;
           out.min_g[i] = con.checks[j].min_g;
           out.min_gap[i] = con.checks[j].min_gap;
+          out.min_spread[i] = con.checks[j].min_spread;
         }
       }
     }

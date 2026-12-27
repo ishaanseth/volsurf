@@ -8,6 +8,8 @@
 
 #include <cmath>
 
+#include "volsurf/black.hpp"
+
 namespace volsurf {
 
 /// Total variance with its first two derivatives in k.
@@ -54,6 +56,19 @@ struct Ssvi {
 [[nodiscard]] inline double durrleman_g(double k, const Jet& j) noexcept {
   const double p = 1.0 - 0.5 * k * j.d1 / j.w;
   return p * p - 0.25 * j.d1 * j.d1 * (1.0 / j.w + 0.25) + 0.5 * j.d2;
+}
+
+/// Margin in the vertical-spread condition -1 <= dC/dK <= 0, where dC/dK = n(d2) v' - N(d2) and v = sqrt(w).
+/// Divided by n(d2), with M(x) = N(x) / n(x), the two sides are M(d2) - v' and M(-d2) + v'.
+[[nodiscard]] inline double spread_margin(double k, const Jet& j) noexcept {
+  const double v = std::sqrt(j.w);
+  const double slope = 0.5 * j.d1 / v;
+  const double d2 = -k / v - 0.5 * v;
+  constexpr double root_half_pi = 1.2533141373155002512;
+  constexpr double inv_root_2 = 0.70710678118654752440;
+  const double below = root_half_pi * erfcx(-d2 * inv_root_2) - slope;
+  const double above = root_half_pi * erfcx(d2 * inv_root_2) + slope;
+  return below < above ? below : above;
 }
 
 }  // namespace volsurf

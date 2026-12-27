@@ -3,7 +3,7 @@
 python scripts/run_study.py forward        accept or reject the forward construction
 python scripts/run_study.py development    all numbers on the development period, and the choice of entrant
 python scripts/run_study.py controls       synthetic and truncation checks
-python scripts/run_study.py rehearsal      the holdout command on the last six months of the fit period
+python scripts/run_study.py rehearsal      once; the holdout command on the last six months of the fit period
 python scripts/run_study.py holdout        once; refuses if a result exists or anything is uncommitted
 """
 
@@ -64,7 +64,13 @@ def read(name: str) -> dict[str, Any]:
 
 
 def files_between(first: str, last: str) -> list[Path]:
-    return [f for part in ("fit", "holdout") for f in T.day_files(part) if first <= f.stem <= last]
+    """The processed files of every day from ``first`` to ``last``; a missing day is an error."""
+    found = {f.stem: f for part in ("fit", "holdout") for f in T.day_files(part)}
+    start = dt.date.fromisoformat(first)
+    days = [(start + dt.timedelta(days=i)).isoformat() for i in range((dt.date.fromisoformat(last) - start).days + 1)]
+    if gaps := [d for d in days if d not in found]:
+        raise SystemExit(f"no processed data for {len(gaps)} days, starting with {gaps[0]}")
+    return [found[d] for d in days]
 
 
 def config() -> dict[str, Any]:
@@ -90,24 +96,39 @@ def git(*args: str) -> str:
     return done.stdout.strip()
 
 
-def provenance(files: list[Path]) -> dict[str, Any]:
-    digest = hashlib.sha256()
+def digest(files: list[Path]) -> str:
+    total = hashlib.sha256()
     for f in files:
-        digest.update(f.stem.encode() + hashlib.sha256(f.read_bytes()).digest())
+        total.update(f.name.encode() + hashlib.sha256(f.read_bytes()).digest())
+    return total.hexdigest()
+
+
+def code_state() -> dict[str, Any]:
+    """What decides a number besides the data: the study's sources, the compiled module and the settings."""
     cfg = json.dumps(plain(config()), sort_keys=True)
+    return {
+        "source_sha256": digest(sorted((ROOT / "python" / "volsurf").rglob("*.py"))),
+        "module_sha256": digest([Path(_core.__file__)]),
+        "config_sha256": sha(cfg.encode()),
+    }
+
+
+def provenance(files: list[Path]) -> dict[str, Any]:
+    futures = sorted(q2.RAW_FUTURES.glob("*.parquet"))
     return {
         "commit": git("rev-parse", "HEAD"),
         "uncommitted": uncommitted(),
-        "config": json.loads(cfg),
-        "config_sha256": sha(cfg.encode()),
-        "data_sha256": digest.hexdigest(),
-        "files": len(files),
+        "config": plain(config()),
+        **code_state(),
+        "options_sha256": digest(files),
+        "futures_sha256": digest(futures),
+        "files": [files[0].stem, files[-1].stem, len(files)],
         "run_utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
     }
 
 
 def uncommitted() -> list[str]:
-    paths = ("PLAN.md", "CMakeLists.txt", "cpp", "bindings", "python", "scripts")
+    paths = ("PLAN.md", "CMakeLists.txt", "cpp", "bindings", "python", "scripts", "results")
     return [line for line in git("status", "--porcelain", "--", *paths).splitlines() if line]
 
 
@@ -116,6 +137,12 @@ def score(name: str, entrant: str | None) -> dict[str, Any]:
     first, last = PERIODS[name]
     start = time.time()
     files = files_between(first, last)
+    # development starts with the data, so its first coefficients simply come later
+    lookback = max(
+        PERIODS["development"][0], (dt.date.fromisoformat(first) - dt.timedelta(days=q2.TRAIN_DAYS + 5)).isoformat()
+    )
+    q2_files = files_between(lookback, last)
+    before = provenance(q2_files)
     r = q1.run_days(files)
     if entrant is None:  # development only: the rule of PLAN.md picks the arbitrage-free entrant
         trial = q1.summarise(r, "constrained")
@@ -128,10 +155,11 @@ def score(name: str, entrant: str | None) -> dict[str, Any]:
         )
     one = q1.summarise(r, entrant)
     t1 = time.time()
-    lookback = (dt.date.fromisoformat(first) - dt.timedelta(days=q2.TRAIN_DAYS + 5)).isoformat()
-    pairs = q2.make_pairs(files_between(lookback, last), entrant, q2.load_perpetual())
+    pairs = q2.make_pairs(q2_files, entrant, q2.load_perpetual())
     scored = q2.hedge(pairs, epoch_day(first), epoch_day(last) - 1)
     two = q2.summarise(pairs, scored, epoch_day(first), epoch_day(last) - 1)
+    if git("rev-parse", "HEAD") != before["commit"] or uncommitted() != before["uncommitted"]:
+        raise SystemExit("the code changed while the study was running; nothing was written")
     return {
         "period": name,
         "first_day": first,
@@ -140,20 +168,23 @@ def score(name: str, entrant: str | None) -> dict[str, Any]:
         "q1": one,
         "q2": two,
         "seconds": {"q1": t1 - start, "q2": time.time() - t1},
-        "provenance": provenance(files),
+        "provenance": before,
     }
 
 
-def guard_holdout() -> str:
-    if (RESULTS / "holdout.json").exists():
-        raise SystemExit("results/holdout.json exists: the holdout is scored once")
+def guard_once(name: str) -> str:
+    """Rehearsal and holdout run once, on committed code that is the code of every earlier stage."""
+    if (RESULTS / f"{name}.json").exists():
+        raise SystemExit(f"results/{name}.json exists: this period is scored once")
     if dirty := uncommitted():
         raise SystemExit("uncommitted changes, commit them first:\n" + "\n".join(dirty))
-    checks = read("controls")
-    if not checks["pass"] or not read("forward_check")["pass"]:
+    if not read("controls")["pass"] or not read("forward_check")["pass"]:
         raise SystemExit("a control or the forward check has not passed")
-    if read("rehearsal")["entrant"] != read("development")["entrant"]:
-        raise SystemExit("the rehearsal used a different entrant")
+    now = code_state()
+    for stage in ("forward_check", "development", "controls", *(("rehearsal",) if name == "holdout" else ())):
+        made_by = read(stage)["provenance"]
+        if changed := [k for k, v in now.items() if made_by[k] != v]:
+            raise SystemExit(f"'{stage}' was run with other code or settings ({', '.join(changed)}): run it again")
     return str(read("development")["entrant"])
 
 
@@ -174,16 +205,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stage", choices=["forward", "controls", *PERIODS])
     stage = ap.parse_args().stage
+    dev = files_between(*PERIODS["development"])
     if stage == "forward":
-        write("forward_check", controls.forward_check(files_between(*PERIODS["development"])))
+        write("forward_check", controls.forward_check(dev) | {"provenance": provenance(dev)})
     elif stage == "controls":
-        write("controls", run_controls(read("development")["entrant"]))
+        state = provenance(dev)
+        write("controls", run_controls(read("development")["entrant"]) | {"provenance": state})
     elif stage == "development":
         write(stage, score(stage, None))
-    elif stage == "rehearsal":
-        write(stage, score(stage, read("development")["entrant"]))
     else:
-        write(stage, score(stage, guard_holdout()))
+        write(stage, score(stage, guard_once(stage)))
 
 
 if __name__ == "__main__":

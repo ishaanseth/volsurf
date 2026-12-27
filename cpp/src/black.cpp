@@ -29,18 +29,20 @@ constexpr std::array<double, 6> kP{3.05326634961232344e-1, 3.60344899949804439e-
 constexpr std::array<double, 5> kQ{2.56852019228982242e00, 1.87295284992346047e00, 5.27905102951428412e-1,
                                    6.05183413124413191e-2, 2.33520497626869185e-3};
 
-double erfcx_positive(double y) noexcept {
-  if (y <= 0.46875) {
-    const double z = y * y;
-    double num = kA[4] * z;
-    double den = z;
-    for (std::size_t i = 0; i < 3; ++i) {
-      num = (num + kA[i]) * z;
-      den = (den + kB[i]) * z;
-    }
-    const double erf = y * (num + kA[3]) / (den + kB[3]);
-    return std::exp(z) * (1.0 - erf);
+// erf(y) for 0 <= y <= 0.46875.
+double erf_small(double y) noexcept {
+  const double z = y * y;
+  double num = kA[4] * z;
+  double den = z;
+  for (std::size_t i = 0; i < 3; ++i) {
+    num = (num + kA[i]) * z;
+    den = (den + kB[i]) * z;
   }
+  return y * (num + kA[3]) / (den + kB[3]);
+}
+
+// erfcx(y) = exp(y^2) erfc(y) for y > 0.46875.
+double erfcx_large(double y) noexcept {
   if (y <= 4.0) {
     double num = kC[8] * y;
     double den = y;
@@ -63,37 +65,40 @@ double erfcx_positive(double y) noexcept {
 
 // Normalised out-of-the-money call b(x, s) = V / sqrt(F K) for x = ln(F/K) <= 0:
 //   b = exp(x/2) N(h + t) - exp(-x/2) N(h - t),  h = x/s, t = s/2.
-// Both terms can be tiny and nearly equal in the wings, so there the common factor
-// exp(-(h^2 + t^2)/2) is taken out and the difference is formed between erfcx values.
-double normalised_otm_call(double x, double s) noexcept {
-  if (s <= 0.0) return 0.0;
-  const double h = x / s;
-  const double t = 0.5 * s;
-  if (h + t < 1.0) {
-    const double scale = 0.5 * std::exp(-0.5 * (h * h + t * t));
-    return std::max(0.0, scale * (erfcx(-(h + t) * kInvSqrt2) - erfcx(-(h - t) * kInvSqrt2)));
-  }
-  return std::max(0.0, std::exp(0.5 * x) * norm_cdf(h + t) - std::exp(-0.5 * x) * norm_cdf(h - t));
-}
+// With e = exp(-(h^2 + t^2)/2), both terms can be written without another exponential:
+//   exp(x/2) N(-(h + t)) = e/2 erfcx((h + t)/sqrt 2),   exp(-x/2) N(h - t) = e/2 erfcx((t - h)/sqrt 2).
+// The common factor keeps relative accuracy in the wings, and e is also the density in the vega.
+struct OtmCall {
+  double root;      // exp(x/2), the upper bound of b
+  double inv_root;  // exp(-x/2)
 
-// Upper gap exp(x/2) - b as a sum of positive terms, accurate when b is close to its maximum.
-double upper_gap(double x, double s) noexcept {
-  const double h = x / s;
-  const double t = 0.5 * s;
-  return std::exp(0.5 * x) * norm_cdf(-(h + t)) + std::exp(-0.5 * x) * norm_cdf(h - t);
-}
+  // m erfc(y) / 2, where m = exp(x/2) or exp(-x/2) and e exp(y^2) = m.
+  static double tail(double y, double m, double e) noexcept {
+    return 0.5 * (y <= 0.46875 ? m * (1.0 - erf_small(y)) : e * erfcx_large(y));
+  }
+  [[nodiscard]] double price(double h, double t, double e) const noexcept {
+    const double lower = tail((t - h) * kInvSqrt2, inv_root, e);
+    const double u = h + t;
+    if (u <= 0.0) return std::max(0.0, tail(-u * kInvSqrt2, root, e) - lower);
+    return std::max(0.0, root - tail(u * kInvSqrt2, root, e) - lower);
+  }
+  // Upper gap exp(x/2) - b as a sum of positive terms, accurate when b is close to its maximum.
+  [[nodiscard]] double gap(double h, double t, double e) const noexcept {
+    const double u = h + t;
+    const double upper = u >= 0.0 ? tail(u * kInvSqrt2, root, e) : root - tail(-u * kInvSqrt2, root, e);
+    return upper + tail((t - h) * kInvSqrt2, inv_root, e);
+  }
+};
+
+double density(double h, double t) noexcept { return std::exp(-0.5 * (h * h + t * t)); }
 
 enum class Branch { kLower, kMiddle, kUpper };
 
 }  // namespace
 
 double erfcx(double x) noexcept {
-  if (x >= 0.0) return erfcx_positive(x);
-  if (x > -0.46875) {
-    const double z = x * x;
-    return 2.0 * std::exp(z) - erfcx_positive(-x);
-  }
-  return 2.0 * std::exp(x * x) - erfcx_positive(-x);
+  if (std::abs(x) <= 0.46875) return std::exp(x * x) * (1.0 - std::copysign(erf_small(std::abs(x)), x));
+  return x > 0.0 ? erfcx_large(x) : 2.0 * std::exp(x * x) - erfcx_large(-x);
 }
 
 double norm_pdf(double z) noexcept { return kInvSqrt2Pi * std::exp(-0.5 * z * z); }
@@ -106,8 +111,11 @@ double black_price(double forward, double strike, double t, double sigma, bool i
   const double intrinsic = std::max(sign * (forward - strike), 0.0);
   if (!(s > 0.0)) return std::isnan(s) ? kNaN : intrinsic;
   // Price the out-of-the-money side and add the intrinsic value: parity then holds to rounding.
-  const double x = -std::abs(std::log(forward / strike));
-  return intrinsic + std::sqrt(forward * strike) * normalised_otm_call(x, s);
+  // In units of money exp(x/2) and exp(-x/2) are the smaller and the larger of forward and strike.
+  const double h = -std::abs(std::log(forward / strike)) / s;
+  const double t_half = 0.5 * s;
+  const OtmCall otm{std::min(forward, strike), std::max(forward, strike)};
+  return intrinsic + otm.price(h, t_half, otm.root * std::exp(-0.5 * (h + t_half) * (h + t_half)));
 }
 
 double inverse_price(double forward, double strike, double t, double sigma, bool is_call) noexcept {
@@ -153,12 +161,15 @@ double implied_total_vol(double coin_price, double forward, double strike, bool 
   const double moneyness = strike / forward;
   const double otm = coin_price - std::max(sign * (1.0 - moneyness), 0.0);
   const double x = -std::abs(std::log(moneyness));
-  const double b_max = std::exp(0.5 * x);
+  const double inv_root = std::sqrt(std::max(moneyness, 1.0 / moneyness));
+  const OtmCall call{1.0 / inv_root, inv_root};
+  const double b_max = call.root;
   const double beta = otm / std::sqrt(moneyness);
   if (!(beta > 0.0) || !(beta < b_max)) return kNaN;
 
   const double s_c = std::sqrt(2.0 * -x);
-  const double b_c = normalised_otm_call(x, s_c);
+  // at the inflection point h = -t, so b_c = (b_max - exp(-x/2) erfc(sqrt(|x|))) / 2
+  const double b_c = x < 0.0 ? call.price(-0.5 * s_c, 0.5 * s_c, density(0.5 * s_c, 0.5 * s_c)) : 0.0;
   const Branch branch = beta < b_c ? Branch::kLower : (beta > 0.8 * b_max ? Branch::kUpper : Branch::kMiddle);
 
   double lo = beta < b_c ? 0.0 : s_c;
@@ -180,21 +191,23 @@ double implied_total_vol(double coin_price, double forward, double strike, bool 
   for (int i = 1; i <= kMaxIter; ++i) {
     if (iterations != nullptr) *iterations = i;
     const double h = x / s;
-    const double vega = kInvSqrt2Pi * std::exp(-0.5 * (h * h + 0.25 * s * s));
+    const double t = 0.5 * s;
+    const double e = density(h, t);
+    const double vega = kInvSqrt2Pi * e;
     double f = 0.0;           // transform at s minus target
     double slope = 0.0;       // d transform / d b
     double curvature = 0.0;   // (d2 transform / d b2) / slope
     if (branch == Branch::kLower) {
-      const double b = normalised_otm_call(x, s);
+      const double b = call.price(h, t, e);
       const double l = -std::log(b);
       f = 1.0 / std::sqrt(l) - target;
       slope = 0.5 / (l * std::sqrt(l) * b);
       curvature = (1.5 / l - 1.0) / b;
     } else if (branch == Branch::kMiddle) {
-      f = normalised_otm_call(x, s) - target;
+      f = call.price(h, t, e) - target;
       slope = 1.0;
     } else {
-      const double gap = upper_gap(x, s);
+      const double gap = call.gap(h, t, e);
       const double m = -std::log(gap / b_max);
       f = std::sqrt(m) - target;
       slope = 0.5 / (std::sqrt(m) * gap);

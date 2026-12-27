@@ -156,6 +156,7 @@ PYBIND11_MODULE(_core, m) {
         out["blend"] = to_array(r.blend, 1);
         out["min_g"] = to_array(r.min_g, 1);
         out["min_gap"] = to_array(r.min_gap, 1);
+        out["min_spread"] = to_array(r.min_spread, 1);
         out["iterations"] = to_array(r.iterations, 3);
         out["converged"] = to_array(r.converged, 3);
         return out;

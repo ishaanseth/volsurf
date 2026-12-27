@@ -43,7 +43,7 @@ struct SurfaceColumns {
   std::vector<double> free_svi;     ///< a, b, rho, m, s
   std::vector<double> constrained;  ///< a, b, rho, m, s before blending
   std::vector<double> blend;
-  std::vector<double> min_g, min_gap;  ///< final grid check of the constrained slices
+  std::vector<double> min_g, min_gap, min_spread;  ///< final grid check of the constrained slices
   std::vector<std::int32_t> iterations;  ///< SSVI (snapshot total), free, constrained per slice
   std::vector<std::uint8_t> converged;   ///< the same three fits
 };

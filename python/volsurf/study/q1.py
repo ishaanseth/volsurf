@@ -106,10 +106,17 @@ def _butterfly(c: np.ndarray, k: np.ndarray) -> np.ndarray:
     return lam * c[..., :-2] + (1 - lam) * c[..., 2:] - c[..., 1:-1]
 
 
-def violations(fit: T.Fitted, cells: pd.DataFrame) -> pd.DataFrame:
-    """Butterfly and calendar tests of every method on every fitted slice.
+def _spread(c: np.ndarray, k: np.ndarray) -> np.ndarray:
+    """Margin in 0 <= c(K1) - c(K2) <= K2 - K1 for consecutive strikes; negative means arbitrage."""
+    fall = c[..., :-1] - c[..., 1:]
+    return np.minimum(fall, np.diff(np.exp(k), axis=-1) - fall)
 
-    ``cells`` holds all strikes that traded in the snapshot (fitted or held out), sorted by k.
+
+def violations(fit: T.Fitted, cells: pd.DataFrame) -> pd.DataFrame:
+    """Butterfly, vertical-spread and calendar tests of every method on every fitted slice.
+
+    ``cells`` holds all strikes that traded in the snapshot (fitted or held out), sorted by k. Columns end in
+    fly, spr and cal; ``worst`` is the largest price violation between traded strikes, in coin.
     """
     s = fit.slices
     n = len(s)
@@ -123,35 +130,39 @@ def violations(fit: T.Fitted, cells: pd.DataFrame) -> pd.DataFrame:
 
     own = fit.lookup(cells["snap"].to_numpy(), cells["expiry"].to_numpy())
     ck, own = cells["k"].to_numpy()[own >= 0], own[own >= 0]
-    triple = np.flatnonzero(own[2:] == own[:-2]) if len(own) > 2 else np.array([], dtype=int)
-    nxt = own + 1
-    pair = (nxt < n) & has_prev[np.minimum(nxt, n - 1)]
-    pair &= (ck >= lo[np.minimum(nxt, n - 1)]) & (ck <= hi[np.minimum(nxt, n - 1)])
+    triple = np.flatnonzero(own[2:] == own[:-2])
+    double = np.flatnonzero(own[1:] == own[:-1])
+    later = np.minimum(own + 1, n - 1)
+    pair = (own + 1 < n) & has_prev[later] & (ck >= lo[later]) & (ck <= hi[later])
 
     out = s[["snap", "expiry"]].copy()
     out["has_prev"] = has_prev
     for m in METHODS:
         for name, g in grids.items():
-            flat_rows = np.repeat(rows, GRID)
-            w = T.total_variance(fit, m, flat_rows, g.ravel())[0].reshape(g.shape)
-            fly = np.where(w.min(axis=1) > 0, _butterfly(_coin(w, g), g).min(axis=1), -1.0)
-            out[f"{m}_{name}_fly"] = fly < -BUTTERFLY_TOL
-            here = T.total_variance(fit, m, flat_rows, g[prev].ravel())[0].reshape(g.shape)
-            before = T.total_variance(fit, m, np.repeat(prev, GRID), g[prev].ravel())[0].reshape(g.shape)
-            common = (g[prev] >= lo[:, None]) & (g[prev] <= hi[:, None]) if name == "traded" else np.ones_like(g, bool)
+            w = T.total_variance(fit, m, np.repeat(rows, GRID), g.ravel())[0].reshape(g.shape)
+            positive = w.min(axis=1) > 0
+            c = _coin(w, g)
+            out[f"{m}_{name}_fly"] = ~positive | (_butterfly(c, g).min(axis=1) < -BUTTERFLY_TOL)
+            out[f"{m}_{name}_spr"] = ~positive | (_spread(c, g).min(axis=1) < -BUTTERFLY_TOL)
+            both = np.concatenate([g, g[prev]], axis=1)  # the grids of this expiry and of the one before
+            here, before = (
+                T.total_variance(fit, m, np.repeat(r, 2 * GRID), both.ravel())[0].reshape(both.shape)
+                for r in (rows, prev)
+            )
+            low, high = (np.maximum(lo, lo[prev]), np.minimum(hi, hi[prev])) if name == "traded" else (-np.inf, np.inf)
+            common = (both.T >= low).T & (both.T <= high).T
             out[f"{m}_{name}_cal"] = has_prev & (common & (here - before < -CALENDAR_TOL)).any(axis=1)
-        w = T.total_variance(fit, m, own, ck)[0]
-        c = _coin(w, ck)
+        c = _coin(T.total_variance(fit, m, own, ck)[0], ck)
         worst = np.zeros(n)
-        if len(triple):
-            x = np.exp(ck)
-            lam = (x[triple + 2] - x[triple + 1]) / (x[triple + 2] - x[triple])
-            np.minimum.at(worst, own[triple], lam * c[triple] + (1 - lam) * c[triple + 2] - c[triple + 1])
-        gap = np.zeros(n)
+        x = np.exp(ck)
+        lam = (x[triple + 2] - x[triple + 1]) / (x[triple + 2] - x[triple])
+        np.minimum.at(worst, own[triple], lam * c[triple] + (1 - lam) * c[triple + 2] - c[triple + 1])
+        fall = c[double] - c[double + 1]
+        np.minimum.at(worst, own[double], np.minimum(fall, x[double + 1] - x[double] - fall))
         if pair.any():
-            later = _coin(T.total_variance(fit, m, nxt[pair], ck[pair])[0], ck[pair])
-            np.minimum.at(gap, nxt[pair], later - c[pair])
-        out[f"{m}_worst_fly"], out[f"{m}_worst_cal"] = worst, gap
+            then = _coin(T.total_variance(fit, m, later[pair], ck[pair])[0], ck[pair])
+            np.minimum.at(worst, later[pair], then - c[pair])
+        out[f"{m}_worst"] = worst
     return out
 
 
@@ -280,17 +291,17 @@ def summarise(r: dict[str, pd.DataFrame], entrant: str) -> dict[str, object]:
     c = r["checks"]
     arb: dict[str, dict[str, float]] = {}
     for m in METHODS:
-        prev = c["has_prev"]
-        arb[m] = {
-            f"{g}_{v}": 100 * float((c[f"{m}_{g}_{v}"] if v == "fly" else c.loc[prev, f"{m}_{g}_{v}"]).mean())
-            for g in ("traded", "wide")
-            for v in ("fly", "cal")
-        }
-        arb[m] |= {f"{g}_any": 100 * float((c[f"{m}_{g}_fly"] | c[f"{m}_{g}_cal"]).mean()) for g in ("traded", "wide")}
-        arb[m]["material"] = 100 * float(
-            ((c[f"{m}_worst_fly"] < -HALF_TICK) | (c[f"{m}_worst_cal"] < -HALF_TICK)).mean()
-        )
-        arb[m]["worst_coin"] = float(min(c[f"{m}_worst_fly"].min(), c[f"{m}_worst_cal"].min()))
+        arb[m] = {}
+        for g in ("traded", "wide"):
+            test = {v: c[f"{m}_{g}_{v}"] for v in ("fly", "spr", "cal")}
+            arb[m] |= {
+                f"{g}_fly": 100 * float(test["fly"].mean()),
+                f"{g}_spr": 100 * float(test["spr"].mean()),
+                f"{g}_cal": 100 * float(test["cal"][c["has_prev"]].mean()),
+                f"{g}_any": 100 * float((test["fly"] | test["spr"] | test["cal"]).mean()),
+            }
+        arb[m]["material"] = 100 * float((c[f"{m}_worst"] < -HALF_TICK).mean())
+        arb[m]["worst_coin"] = float(c[f"{m}_worst"].min())
     f = r["fits"]
     return {
         "entrant": entrant,

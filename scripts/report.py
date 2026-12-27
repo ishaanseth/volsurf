@@ -1,0 +1,312 @@
+"""Draws the figures and fills the README from results/*.json. No number in the README is typed by hand:
+docs/README.in.md holds the text with {{name}} where a number goes, and this script fills them in.
+
+    python scripts/report.py           write docs/*.png and README.md
+    python scripts/report.py --check   fail if README.md does not match the results
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+RESULTS = ROOT / "results"
+INK, MUTED, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+BLUE, GREY, BAND = "#257de0", "#8a8a8a", "#efefef"
+NAMES = {
+    "flat": "Flat",
+    "linear": "Linear interpolation",
+    "svi": "SVI",
+    "ssvi": "SSVI",
+    "constrained": "Constrained SVI",
+    "mark": "Deribit mark (sees the order book)",
+}
+ORDER = ("flat", "ssvi", "linear", "svi", "constrained")
+PERIODS = ("development", "rehearsal", "holdout")
+
+
+def load(name: str) -> dict[str, Any]:
+    path = RESULTS / f"{name}.json"
+    return dict(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else {}
+
+
+def figure_q1(r: dict[str, Any], path: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    q = r["q1"]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(9.6, 3.5), sharey=True, width_ratios=(1.5, 1))
+    rows = range(len(ORDER))
+    left.axvspan(q["noise"]["mae_low"], q["noise"]["mae_high"], color=BAND, lw=0, zorder=0)
+    left.text(
+        sum(q["noise"][k] for k in ("mae_low", "mae_high")) / 2,
+        len(ORDER) - 0.42,
+        "noise of\none trade ",
+        ha="right",
+        va="bottom",
+        fontsize=8,
+        color=MUTED,
+    )
+    mark = q["inside_vol"]["mark"]["estimate"]
+    left.axvline(mark, color=AXIS, lw=1.2, zorder=1)
+    left.annotate("Deribit's mark", (mark, -0.45), (5, 0), textcoords="offset points", fontsize=8, color=MUTED)
+    for y, m in zip(rows, ORDER, strict=True):
+        v = q["inside_vol"][m]
+        c = BLUE if m == r["entrant"] else GREY
+        left.plot([v["lo"], v["hi"]], [y, y], color=c, lw=2, solid_capstyle="round")
+        left.plot(v["estimate"], y, "o", ms=8, color=c, mec="white", mew=1.5)
+        left.annotate(
+            f"{v['estimate']:.2f}", (v["hi"], y), (8, 0), textcoords="offset points", va="center", fontsize=9, color=INK
+        )
+        a = q["arbitrage"][m]["traded_any"]
+        right.barh(y, a, height=0.42, color=c)
+        right.annotate(percent(a), (a, y), (5, 0), textcoords="offset points", va="center", fontsize=9, color=INK)
+    left.set_yticks(list(rows), [NAMES[m] for m in ORDER], color=INK)
+    left.set_xlim(0, None)
+    left.set_ylim(-0.6, len(ORDER) + 0.15)
+    right.set_xlim(0, 100)
+    left.set_xlabel("Mean absolute error on held-out strikes, volatility points", color=MUTED)
+    right.set_xlabel("Smiles with arbitrage between traded strikes, %", color=MUTED)
+    finish(fig, (left, right), path)
+
+
+def figure_q2(results: dict[str, dict[str, Any]], controls: dict[str, Any], path: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    rows: list[tuple[str, dict[str, Any], str]] = []
+    for rule, label in (("P2", "Minimum variance"), ("smile", "Smile delta")):
+        for p in PERIODS:
+            if p in results:
+                r = results[p]["q2"][rule]
+                rows.append((f"{label}, {p}", r, BLUE if p == "holdout" else GREY))
+    rows.append(("Test world: constant volatility", controls["hedging"]["constant"], GREY))
+    rows.append(("Test world: planted effect", controls["hedging"]["leverage"], GREY))
+    fig, ax = plt.subplots(figsize=(9.6, 0.42 * len(rows) + 1.1))
+    ax.axvline(0, color=AXIS, lw=1.2)
+    for y, (_, v, c) in enumerate(reversed(rows)):
+        ax.plot([100 * v["lo"], 100 * v["hi"]], [y, y], color=c, lw=2, solid_capstyle="round")
+        ax.plot(100 * v["estimate"], y, "o", ms=8, color=c, mec="white", mew=1.5)
+        ax.annotate(
+            f"{100 * v['estimate']:+.1f}%",
+            (100 * v["hi"], y),
+            (8, 0),
+            textcoords="offset points",
+            va="center",
+            fontsize=9,
+            color=INK,
+        )
+    ax.set_yticks(range(len(rows)), [r[0] for r in reversed(rows)], color=INK)
+    ax.set_ylim(-0.6, len(rows) - 0.4)
+    ax.margins(x=0.08)
+    ax.set_xlabel("Reduction in hedging-error variance against the Black delta, after costs, %", color=MUTED)
+    finish(fig, (ax,), path)
+
+
+def finish(fig: Any, axes: tuple[Any, ...], path: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    for ax in axes:
+        ax.grid(axis="x", color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        ax.tick_params(length=0, colors=MUTED, labelsize=9)
+        for label in ax.get_yticklabels():
+            label.set_color(INK)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.spines["bottom"].set_color(AXIS)
+    fig.tight_layout()
+    path.parent.mkdir(exist_ok=True)
+    fig.savefig(path, dpi=160, facecolor="white", metadata={"Software": None})
+    plt.close(fig)
+
+
+def percent(x: float) -> str:
+    """A share: '0' only when it is exactly zero."""
+    return "0" if x == 0 else "<0.1%" if x < 0.05 else f"{x:.1f}%"
+
+
+def table(header: list[str], rows: list[list[str]]) -> str:
+    align = ["---", *["---:"] * (len(header) - 1)]
+    return "\n".join("| " + " | ".join(x) + " |" for x in (header, align, *rows))
+
+
+def span(v: dict[str, Any], scale: float = 1.0, digits: int = 1, unit: str = "") -> str:
+    """'estimate (lo to hi)'."""
+    a, b, c = (scale * v[k] for k in ("estimate", "lo", "hi"))
+    return f"{a:.{digits}f}{unit} ({b:.{digits}f} to {c:.{digits}f})"
+
+
+def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """Everything the README may use, already formatted."""
+    v: dict[str, str] = {}
+    data, fwd, bench, ctl = (load(n) for n in ("data_summary", "forward_check", "benchmark", "controls"))
+    v["trades"] = f"{data['completeness']['trades']:,}"
+    v["instruments"] = f"{data['completeness']['instruments']:,}"
+    v["missing"] = str(data["completeness"]["missing"])
+    v["fwd_median"], v["fwd_p95"] = (f"{fwd['all'][k]:.1f}" for k in ("median_abs_bp", "p95_abs_bp"))
+    v["fwd_index"] = f"{fwd['index_instead_of_forward']['median_abs_bp']:.0f}"
+    v["control_error"] = f"{ctl['synthetic_surface']['error_without_noise'][results['development']['entrant']]:.3f}"
+    v["control_constant"] = span(ctl["hedging"]["constant"], 100, 0, "%")
+    v["control_planted"] = span(ctl["hedging"]["leverage"], 100, 0, "%")
+    for p, r in results.items():
+        q, h = r["q1"], r["q2"]
+        e = r["entrant"]
+        for m in (*ORDER, "mark"):
+            for where in ("inside", "all", "outside"):
+                v[f"{p}.{where}.{m}"] = f"{q[f'{where}_vol'][m]['estimate']:.3f}"
+            v[f"{p}.next.{m}"] = f"{q['next_hour_inside'][m]['estimate']:.3f}"
+            v[f"{p}.btc.{m}"] = f"{1e4 * q['inside_coin'][m]['estimate']:.2f}"
+            v[f"{p}.rmse.{m}"] = f"{q['inside_rmse'][m]:.2f}"
+            if m != "mark":
+                a = q["arbitrage"][m]
+                v[f"{p}.arb.{m}"], v[f"{p}.wide.{m}"], v[f"{p}.material.{m}"] = (
+                    percent(a[k]) for k in ("traded_any", "wide_any", "material")
+                )
+        lin = q["inside_vol"]["linear"]["estimate"]
+        v[f"{p}.P1"] = span(q["P1"], 1, 3)
+        v[f"{p}.P1_cut"] = f"{-100 * q['P1']['estimate'] / lin:.0f}%"
+        v[f"{p}.vs_svi"] = span(q["differences_inside"][f"{e}_minus_svi"], 1, 3)
+        v[f"{p}.vs_svi_all"] = span(q["differences_all"][f"{e}_minus_svi"], 1, 3)
+        v[f"{p}.noise"] = f"{q['noise']['mae_low']:.2f} to {q['noise']['mae_high']:.2f}"
+        v[f"{p}.trades_scored"], v[f"{p}.strikes_inside"] = f"{q['trades_scored']:,}", f"{q['strikes_inside']:,}"
+        v[f"{p}.snapshots"], v[f"{p}.slices"] = f"{q['snapshots']:,}", f"{q['slices_tested']:,}"
+        v[f"{p}.not_invertible"] = str(q["not_invertible"])
+        v[f"{p}.blended"] = f"{q['fits']['blended_share']:.1f}%"
+        v[f"{p}.P2"] = span(h["P2"], 100, 1, "%")
+        v[f"{p}.P2_without"] = f"{100 * h['influence']['G_without_it']:.1f}%"
+        v[f"{p}.top5"] = f"{100 * h['influence']['top5_share']:.0f}%"
+        v[f"{p}.smile"] = span(h["smile"], 100, 1, "%")
+        v[f"{p}.pairs"], v[f"{p}.pair_days"] = f"{h['pairs']:,}", str(h["days"])
+        v[f"{p}.paired"] = f"{h['paired_share']:.0f}%"
+        for k in ("unhedged", "black", "mv"):
+            v[f"{p}.sd.{k}"] = f"{1e4 * h['sd'][k]:.1f}"
+        v[f"{p}.cost"] = f"{1e4 * h['mean_cost']['black']:.1f}"
+        v[f"{p}.hedged_share"] = f"{100 * (1 - (h['sd']['black'] / h['sd']['unhedged']) ** 2):.0f}%"
+    if bench:
+        m = bench["machine"]
+        v["cpu"], v["compiler"], v["flags"] = m["cpu"], m["compiler"], m["flags"]
+        v["bench_table"] = table(
+            ["Work", "NumPy/SciPy", "C++, 1 thread", f"C++, {bench['threads']} threads"],
+            [
+                [
+                    name,
+                    *(
+                        f"{bench[key][c]['median'] / scale:.{d}f} {unit}" if c in bench[key] else "not run"
+                        for c in (slow, "cpp_1", f"cpp_{bench['threads']}")
+                    ),
+                ]
+                for name, key, slow, scale, d, unit in (
+                    ("Price one option", "price_ns", "numpy_scipy", 1, 0, "ns"),
+                    ("Implied volatility of one price", "implied_vol_ns", "numpy_scipy", 1, 0, "ns"),
+                    ("SSVI and SVI fits of one snapshot", "ssvi_and_svi_fit_us", "scipy", 1e3, 2, "ms"),
+                    ("The same plus the arbitrage-free fit", "arbitrage_free_fit_us", "none", 1e3, 2, "ms"),
+                )
+            ],
+        )
+        v["bench_cells"] = f"{bench['ssvi_and_svi_fit_us']['cells'] / bench['ssvi_and_svi_fit_us']['snapshots']:.0f}"
+        v["bench_expiries"] = (
+            f"{bench['ssvi_and_svi_fit_us']['expiries'] / bench['ssvi_and_svi_fit_us']['snapshots']:.1f}"
+        )
+        v["speed_fit"] = f"{bench['speedup']['ssvi_and_svi_1_thread']:.0f}"
+        v["speed_iv"] = f"{bench['speedup']['implied_vol_1_thread']:.1f}"
+    final = results.get("holdout")
+    if final:
+        q = final["q1"]
+        v["q1_table"] = table(
+            [
+                "Method",
+                "Error, vol points",
+                "Error, 0.0001 BTC",
+                "Outside the fitted strikes, vol points",
+                "Arbitrage between traded strikes",
+                "Arbitrage within 4 sd",
+            ],
+            [
+                [
+                    NAMES[m],
+                    v[f"holdout.inside.{m}"],
+                    v[f"holdout.btc.{m}"],
+                    v[f"holdout.outside.{m}"],
+                    v.get(f"holdout.arb.{m}", ""),
+                    v.get(f"holdout.wide.{m}", ""),
+                ]
+                for m in (*ORDER, "mark")
+            ],
+        )
+        tau = {(1.0, 3.0): "1-3", (3.0, 10.0): "3-10", (10.0, 35.0): "10-35", (35.0, 400.1): "35-400"}
+        z = {None: "z < -1.5", -1.5: "-1.5 to -0.5", -0.5: "-0.5 to 0.5", 0.5: "0.5 to 1.5", 1.5: "z > 1.5"}
+        grid = {(tuple(b["tau"]), b["z"][0]): b for b in q["buckets"]}
+        v["q1_buckets"] = table(
+            ["Days to expiry", *z.values()],
+            [
+                [
+                    name,
+                    *(
+                        f"{b['vol'][final['entrant']]:.2f} / {b['vol']['linear']:.2f}" if "vol" in b else ""
+                        for b in (grid[t, lo] for lo in z)
+                    ),
+                ]
+                for t, name in tau.items()
+            ],
+        )
+        v["q2_table"] = table(
+            [
+                "Period",
+                "Pairs",
+                "Days",
+                "Minimum variance (97.5% interval)",
+                "Without its most influential day",
+                "Smile delta (95% interval)",
+            ],
+            [
+                [
+                    p.capitalize(),
+                    v[f"{p}.pairs"],
+                    v[f"{p}.pair_days"],
+                    v[f"{p}.P2"],
+                    v[f"{p}.P2_without"],
+                    v[f"{p}.smile"],
+                ]
+                for p in PERIODS
+                if p in results
+            ],
+        )
+        v["commit"] = final["provenance"]["commit"][:7]
+    return v
+
+
+def render(v: dict[str, str]) -> str:
+    text = (ROOT / "docs" / "README.in.md").read_text(encoding="utf-8")
+    missing = sorted({m for m in re.findall(r"\{\{([^}]+)\}\}", text) if m not in v})
+    if missing:
+        raise SystemExit(f"no result for: {', '.join(missing)}")
+    return re.sub(r"\{\{([^}]+)\}\}", lambda m: v[m[1]], text)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--show", action="store_true", help="print every available name and value")
+    ap.add_argument("--figures-for", choices=PERIODS, default="holdout")
+    a = ap.parse_args()
+    results = {p: r for p in PERIODS if (r := load(p))}
+    v = values(results)
+    if a.show:
+        print("\n".join(f"{k} = {x}" for k, x in v.items()))
+        return
+    if a.check:
+        if (ROOT / "README.md").read_text(encoding="utf-8") != render(v):
+            sys.exit("README.md does not match results/: run python scripts/report.py")
+        return
+    figure_q1(results[a.figures_for], ROOT / "docs" / "q1_accuracy.png")
+    figure_q2(results, load("controls"), ROOT / "docs" / "q2_hedging.png")
+    if (ROOT / "docs" / "README.in.md").exists():
+        (ROOT / "README.md").write_text(render(v), encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()

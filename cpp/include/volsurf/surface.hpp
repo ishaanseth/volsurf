@@ -79,11 +79,12 @@ SsviFit fit_ssvi(std::span<const SliceInput> slices, const FitConfig& cfg = {});
 /// SVI with admissibility bounds only (positive variance, b > 0, |rho| < 1) and |m|, s within 25 standard deviations.
 SviFit fit_svi(const SliceInput& slice, const Svi& start, double theta, const FitConfig& cfg = {});
 
-/// Smallest value over the check grid of Durrleman's g, and of the total variance gap to the previous
-/// expiry divided by theta (infinity for the first expiry).
+/// Smallest value over the check grid of three quantities that must not be negative. g >= 0 makes prices convex
+/// in the strike, but on a finite grid that does not bound their slope, so spreads are checked as well.
 struct GridCheck {
-  double min_g;
-  double min_gap;
+  double min_g;       ///< Durrleman's g (butterflies)
+  double min_gap;     ///< total variance above the previous expiry over theta; infinity for the first expiry
+  double min_spread;  ///< margin in -1 <= dC/dK <= 0, both sides divided by the density of d2 (vertical spreads)
 };
 GridCheck check_slice(const ConstrainedSlice& slice, const ConstrainedSlice* previous, std::span<const double> grid,
                       std::span<const double> previous_grid, double theta);
