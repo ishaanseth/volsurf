@@ -1,8 +1,8 @@
-"""Draws the figures and fills the README from results/*.json. No number in the README is typed by hand:
-docs/README.in.md holds the text with {{name}} where a number goes, and this script fills them in.
+"""Draws the figures and fills README.md and FACTS.md from results/*.json. No number in them is typed by hand:
+docs/*.in.md hold the text with {{name}} where a number goes, and this script fills them in.
 
-    python scripts/report.py           write docs/*.png and README.md
-    python scripts/report.py --check   fail if README.md does not match the results
+    python scripts/report.py           write docs/*.png, README.md and FACTS.md
+    python scripts/report.py --check   fail if a page does not match the results
 """
 
 from __future__ import annotations
@@ -153,6 +153,9 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
     v["control_error"] = f"{ctl['synthetic_surface']['error_without_noise'][results['development']['entrant']]:.3f}"
     v["control_constant"] = span(ctl["hedging"]["constant"], 100, 0, "%")
     v["control_planted"] = span(ctl["hedging"]["leverage"], 100, 0, "%")
+    if "holdout" in results:
+        ends = [dt.date.fromisoformat(results["holdout"][k]) for k in ("first_day", "last_day")]
+        v["holdout_dates"] = " to ".join(d.strftime("%d %B %Y").lstrip("0") for d in ends)
     if extra := load("diagnostics"):
         top, sim = extra["largest_day"], extra["simulated_interval"]
         v["crash_fall"], v["crash_share"] = (
@@ -246,6 +249,8 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
             f"{bench['ssvi_and_svi_fit_us']['expiries'] / bench['ssvi_and_svi_fit_us']['snapshots']:.1f}"
         )
         v["speed_fit"] = f"{bench['speedup']['ssvi_and_svi_1_thread']:.0f}"
+        for name, key in (("fit_cpp", "cpp_1"), ("fit_scipy", "scipy")):
+            v[name] = f"{bench['ssvi_and_svi_fit_us'][key]['median'] / 1000:.1f} ms"
         v["speed_iv"] = f"{bench['speedup']['implied_vol_1_thread']:.1f}"
     final = results.get("holdout")
     if final:
@@ -315,8 +320,11 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
     return v
 
 
-def render(v: dict[str, str]) -> str:
-    text = (ROOT / "docs" / "README.in.md").read_text(encoding="utf-8")
+PAGES = {"README.md": "docs/README.in.md", "FACTS.md": "docs/FACTS.in.md"}
+
+
+def render(template: str, v: dict[str, str]) -> str:
+    text = (ROOT / template).read_text(encoding="utf-8")
     missing = sorted({m for m in re.findall(r"\{\{([^}]+)\}\}", text) if m not in v})
     if missing:
         raise SystemExit(f"no result for: {', '.join(missing)}")
@@ -335,13 +343,14 @@ def main() -> None:
         print("\n".join(f"{k} = {x}" for k, x in v.items()))
         return
     if a.check:
-        if (ROOT / "README.md").read_text(encoding="utf-8") != render(v):
-            sys.exit("README.md does not match results/: run python scripts/report.py")
+        for page, template in PAGES.items():
+            if (ROOT / page).read_text(encoding="utf-8") != render(template, v):
+                sys.exit(f"{page} does not match results/: run python scripts/report.py")
         return
     figure_q1(results[a.figures_for], ROOT / "docs" / "q1_accuracy.png")
     figure_q2(results, load("controls"), ROOT / "docs" / "q2_hedging.png")
-    if (ROOT / "docs" / "README.in.md").exists():
-        (ROOT / "README.md").write_text(render(v), encoding="utf-8", newline="\n")
+    for page, template in PAGES.items():
+        (ROOT / page).write_text(render(template, v), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

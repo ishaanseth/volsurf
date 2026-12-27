@@ -24,7 +24,7 @@ This is a measurement study, not a trading strategy.
 ![Error on held-out strikes and share of smiles with arbitrage](docs/q1_accuracy.png)
 
 Six times a day, every expiry's strikes are split into five parts; each part is priced by a surface fitted to the
-other four. Holdout, 27 June to 26 December 2026: 731 snapshots, 35,996 held-out
+other four. Holdout, 27 June 2026 to 26 December 2026: 731 snapshots, 35,996 held-out
 strikes, 151,451 trades.
 
 | Method | Error, vol points | Error, 0.0001 BTC | Outside the fitted strikes, vol points | Arbitrage between traded strikes | Arbitrage within 4 sd |
@@ -117,7 +117,7 @@ compiled code.
 | `python/volsurf/data` | public Deribit client, forwards, filters |
 | `python/volsurf/study` | the two studies, bootstrap and controls |
 | `python/volsurf/reference.py` | independent NumPy/SciPy version, the speed baseline |
-| `results/` | every number above, written by `run_study.py`, `benchmark.py` and `diagnostics.py` in `scripts/` |
+| `results/` | every number above, written by the scripts in `scripts/`; [FACTS.md](FACTS.md) maps the main ones to their source |
 
 ## Checks
 
