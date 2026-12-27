@@ -130,9 +130,7 @@ def report(r: dict[str, pd.DataFrame], p: pd.DataFrame, high: np.ndarray) -> dic
     x = np.column_stack([np.log(p[list(NAMES[:4])]), p["rho"]])
     at_bound = (x < encode(LOW) + edge) | (x > encode(high) - edge)
     by_day = p[list(NAMES)].groupby(p["snap"] // 24).median()
-    change = (
-        np.log(by_day).diff().abs() if (by_day > 0).all(axis=None) else np.log(by_day[list(NAMES[:4])]).diff().abs()
-    )
+    change = np.log(by_day[list(NAMES[:4])]).diff().abs()
     step = by_day.index.to_series().diff() == 1
     return {
         "days": q["days"],
@@ -163,7 +161,8 @@ def report(r: dict[str, pd.DataFrame], p: pd.DataFrame, high: np.ndarray) -> dic
         "at_bound_share": 100 * float(at_bound.any(axis=1).mean()),
         "at_bound_by_parameter": {n: 100 * float(at_bound[:, j].mean()) for j, n in enumerate(NAMES)},
         "feller_broken_share": 100 * float((2 * p["kappa"] * p["vbar"] < p["xi"] ** 2).mean()),
-        "median_daily_change": {n: 100 * float(np.expm1(change[n][step].median())) for n in change},
+        "median_daily_change": {n: 100 * float(np.expm1(change[n][step].median())) for n in change}
+        | {"rho_absolute": float(by_day["rho"].diff().abs()[step].median())},
     }
 
 

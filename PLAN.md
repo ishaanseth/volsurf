@@ -336,7 +336,9 @@ with SSVI? This uses development days only. The holdout is not read again, and n
 - **Expected:** worse than SSVI, which has one free level per expiry where Heston has none, and most of all below three days, where a
   diffusion cannot make a steep smile.
 
-*Added after the run* (28 December 2026). Heston minus SSVI is +0.445 points (95%: 0.393 to 0.499) over 397 days, as expected. `kappa` ended at
+*Added after the run* (28 December 2026). Heston minus SSVI is +0.445 points (95%: 0.393 to 0.499) over 397 days. The sign and the
+larger gap at short expiries were expected; the reason given above was not confirmed. In a side check on 105 days, Heston fitted to a 1-3 day
+expiry alone priced its held-out strikes about as well as SSVI, so the cause is the sharing of parameters across expiries. `kappa` ended at
 its bound in 41% of the fits, so the run was repeated once with the bounds of `kappa` and `xi` raised to 1,000 and 200: +0.394 (0.358 to 0.432).
 The planned fit stays the reported one. In `results/heston.json` 0.16% of Heston slices are flagged in the arbitrage test: their
 furthest strikes, 12 or more standard deviations out, have prices too small to invert. No scored trade is affected. Trial runs on every 15th to 50th day, made to test the script, came after this section was

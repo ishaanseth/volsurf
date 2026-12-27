@@ -94,7 +94,7 @@ fitted smile.
 ## Extension: Heston on the same strikes
 
 Heston has five parameters for all expiries of a snapshot together, where SSVI also has one level per expiry. On the 14:00 snapshot of
-every development day (the holdout was not used), with the cells, folds and scoring of Q1:
+397 of the 401 development days (the others had too few strikes at that hour; the holdout was not used), with the cells, folds and scoring of Q1:
 
 | Error, vol points | All | 1-3 days | 3-10 days | 10-35 days | 35-400 days |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -105,6 +105,7 @@ every development day (the holdout was not used), with the cells, folds and scor
 - Heston minus SSVI: +0.445 (0.393 to 0.499) points (95% interval), +0.370 (0.329 to 0.413) without expiries under three days.
 - `kappa` ends at its upper bound of 50 in 41% of the fits. With the bound raised to 1,000 (and
   that of `xi` to 200) the difference is +0.394 (0.358 to 0.432).
+- The parameters are not stable: from one day to the next `kappa` typically moves by 38%, `xi` by 25%.
 - Heston, like SSVI, is free of static arbitrage by construction.
 
 ## Speed

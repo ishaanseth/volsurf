@@ -174,6 +174,9 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
             ("wider_diff", wider["differences_inside"]["heston_minus_ssvi"]),
         ):
             v[f"heston.{name}"] = f"{d['estimate']:+.3f} ({d['lo']:.3f} to {d['hi']:.3f})"
+        v["heston.days"] = str(planned["days"])
+        for name in ("kappa", "xi"):
+            v[f"heston.{name}_change"] = f"{planned['median_daily_change'][name]:.0f}%"
         v["heston.kappa_bound"] = f"{planned['at_bound_by_parameter']['kappa']:.0f}%"
         names = {"heston": "Heston", "ssvi": "SSVI", "constrained": "Constrained SVI"}
         v["heston_table"] = table(
