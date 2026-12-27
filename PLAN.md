@@ -1,0 +1,182 @@
+# Research plan
+
+Written on 28 December 2026, before any result was computed on the full fit period and before any
+holdout result of any kind. Changes after the first commit of this file are listed at the end.
+
+## Questions
+
+**Q1.** How accurately can an arbitrage-free volatility surface price options it was not fitted to,
+compared with simpler methods?
+
+**Q2.** Does a smile-aware hedge reduce the variance of the out-of-sample hedging error compared with
+a Black-76 delta, after costs?
+
+This is a measurement study. It does not search for a trading strategy and makes no profitability claim.
+A null result is an acceptable answer to either question and will be reported as such.
+
+## Data
+
+- Every BTC option trade on Deribit from 21 November 2024 (the oldest the public history server still
+  serves) to 26 December 2026, one-minute candles of the perpetual and of all dated BTC futures, and hourly
+  DVOL. Completeness is checked with `trade_seq`, which numbers the trades of each instrument consecutively.
+- **Fit period:** 21 November 2024 to 26 June 2026, split into *development* (to 26 December 2025), where every
+  choice is made, and *rehearsal* (27 December 2025 to 26 June 2026), where the exact holdout command is run once.
+- **Holdout:** 27 June 2026 to 26 December 2026 (183 UTC days), scored once. It is stored in its own folder, and
+  the command refuses to run if a holdout result already exists or if the code or this file has uncommitted
+  changes. It stores the commit and hashes of the configuration and data. A crash before any metric is written may
+  be fixed and rerun; if a rerun is needed after metrics exist, both results are published.
+
+### Contract
+
+A call pays `max(S - K, 0) / S` bitcoin. With `F` the forward of the option's expiry, `s = sigma sqrt(T)`,
+`k = ln(K/F)`, its coin price is `c = N(d1) - (K/F) N(d2)` and put-call parity is `c - p = 1 - K/F`. The coin
+discount factor is 1. Time is `(expiry - trade) / 365 days`, and expiry is 08:00 UTC.
+
+### Forward
+
+`F_T(t) = index(t) x b_T(t)`. `index(t)` is the index stamped on the option trade. `b_T(t)` is the median over
+the previous 60 minutes of (futures one-minute close / index in that minute), using only candles that had
+closed by `t` and that contain a trade, with at least 5 observations, or else the last value if it is at most
+6 hours old. Expiries with no listed future use a log-basis interpolated linearly in time to expiry,
+anchored at zero.
+
+The forward is accepted if its median distance to the forward implied by the exchange's own implied volatilities
+is at most 5 basis points and the 95th percentile at most 25. That implied forward is never an input.
+
+### Filters
+
+Drop block, combo and liquidation trades. Merge fills with the same instrument, millisecond and direction
+(volume-weighted price). Keep trades with `mark_price >= 0.0005` BTC: the filter uses the mark, not the trade
+price, so that it does not select on the noisy quantity being scored.
+
+## Q1: pricing options the surface has not seen
+
+**Snapshots.** 02, 06, 10, 14, 18 and 22 UTC every day, using trades from the previous 60 minutes. Each trade is
+converted to `(k, implied volatility)` with its own forward and time to expiry. The assumption is that the smile,
+as a function of `k`, does not move within the hour. An expiry needs 1 to 400 days to expiry and at least 8
+distinct strikes; a snapshot needs at least 2 such expiries.
+
+**Holdout of strikes.** Within each snapshot and expiry the strikes are ordered by a hash of
+(snapshot, expiry, strike) and dealt into 5 folds. A fold's strikes are removed from all expiries at once, call and
+put together, every method is fitted to the rest, and the removed trades are priced at their own forward and
+time. This measures pricing across strikes, not forecasting.
+
+**Input to every method.** One cell per strike: median `k`, median implied volatility, and weight
+`min(sqrt(n), 3) x phi(d1)/phi(0)`.
+
+**Methods.**
+
+1. *Flat*: weighted median volatility per expiry.
+2. *Linear*: total variance linear in `k`, flat volatility beyond the end strikes.
+3. *SVI*: raw SVI per expiry with admissibility bounds only (positive variance, `b > 0`, `|rho| < 1`).
+4. *SSVI*: one surface across expiries, arbitrage-free at every strike by construction.
+5. *Constrained SVI*: SVI slices fitted with butterfly, calendar and wing-slope penalties, then checked on a
+   193-point grid out to 6 at-the-money standard deviations and blended towards SSVI where the check fails.
+
+3, 4 and 5 share the optimiser, the loss (pseudo-Huber, 1 volatility point) and the iteration cap; 3 and 5 share
+their three starting points. Nothing is tuned. The *arbitrage-free entrant* is constrained SVI if, in the
+development period, it has no violation on the test grid below and a lower error than SSVI; otherwise it is SSVI.
+
+**Score.** Absolute error in implied volatility on held-out strikes strictly inside the range of the fitted
+strikes, for trades with `phi(z) sqrt(T) >= 0.01`, where `z = k / (sigma_ATM sqrt(T))` and `sigma_ATM` is the
+fitted-cell volatility at the money (this removes options whose price hardly depends on volatility). A trade
+priced outside the no-arbitrage bounds has no implied volatility: it is never fitted, is scored as price error over
+vega, and is counted. Errors are averaged within strike, then over the strikes of a day, then equally over days.
+The same table shows all held-out strikes and those outside the fitted range. Also reported: BTC price error,
+RMSE, and tables by time to expiry (1-3, 3-10, 10-35, over 35 days) and `z` (cuts at -1.5, -0.5, 0.5, 1.5); a cell
+with fewer than 30 days is left blank. One secondary row prices the held-out strikes in the hour *after* the
+snapshot with the same fits.
+
+**Yardsticks, not competitors.** Deribit's own mark, which sees the held-out option's order book; and trade noise,
+from pairs of trades in one instrument 3 seconds to 5 minutes apart, winsorised at 10 volatility points. With a
+trade at mid plus side times half-spread plus noise, the noise RMSE is `sqrt((E d^2_opposite + E d^2_same) / 4)`,
+and the mean absolute noise lies between `mean|d_opposite| / 2` and `mean|d_opposite| / sqrt(2)`.
+
+**Arbitrage.** All five methods are tested the same way on the fits that are scored: 101 values of `k`, offset from
+the grid used by the repair, across the traded range of each expiry and across 4 at-the-money standard
+deviations. Butterfly: the weighted butterfly `L c(K1) + (1 - L) c(K3) - c(K2)`, `L = (K3 - K2)/(K3 - K1)`, below
+-1e-9 of the forward. Calendar: total variance below that of the previous expiry at the same `k` by more than 1e-8.
+A *material* violation is a butterfly on adjacent traded strikes, or a calendar gap in price at a traded
+strike, worse than half a minimum tick (0.00005 BTC). Reported as shares of expiry-snapshots.
+
+## Q2: hedging
+
+**Pairs.** Entry: each instrument's first trade between 14:00 and 16:00 UTC with at least 2 days to expiry that
+passes the filters, has `phi(d1) sqrt(T) >= 0.01` and an implied volatility. Exit: the instrument's first trade
+between 14:00 and 16:00 on the next day, excluding only block, combo and liquidation trades: filtering exits on
+price would select on the outcome. One pair per instrument and day. An entry whose exit falls in another period is
+dropped, so holdout entries run from 27 June to 25 December 2026. The share of entries that trade again is
+reported, with a comparison of paired and unpaired entries.
+
+**Hedge.** The perpetual, filled at the open of the first one-minute candle that starts at or after the option
+trade and contains a trade, within 5 minutes. No rebalancing within the day. Funding is omitted.
+
+**Hedging error, in coin, long one option and short `D` coins of the perpetual:**
+
+`e = (c1 - c0) - theta - D (1 - H0/H1) - cost`
+
+`c0`, `c1` are traded prices and `H0`, `H1` the hedge fills. `theta` is the Black price change from the passage of
+time alone, at entry forward and volatility, identical for all rules. In USD, holding `D + c0` instead, the error
+is the index at exit times `e` before costs when the hedge equals the index.
+
+**Rules** (`w` = +1 call, -1 put; `d1` at the entry trade's own implied volatility):
+
+- *Black*: `D_B = w N(w d1) - c0`, the premium-adjusted delta.
+- *Minimum variance* (after Hull and White 2017): `D_MV = D_B + phi(d1) (a + b x + c x^2)`, `x = N(d1)`. Every day
+  `a, b, c` and an intercept (not used in the hedge) come from an ordinary least-squares regression of the
+  cost-free Black error on `phi(d1) (1 - H0/H1) {1, x, x^2}` over the previous 120 days (at least 60), using only
+  pairs that exited before the start of the day being hedged. In the holdout the window reaches back into the fit
+  period. This form is fixed; nothing is tuned.
+- *Smile* (secondary): `D_S = D_B - phi(d1) sqrt(T) dsigma/dk`, the delta if the smile is a fixed function of `k`, with
+  the slope of the arbitrage-free entrant fitted to trades from 13:00 to 14:00. It is compared with Black on the
+  pairs that have a slope.
+
+**Costs.** Taker fee 0.05% of notional plus a half-spread of 0.5 basis points (assumed, since candles carry no
+quotes; 0 and 2 as sensitivity), paid on `|D|` when opening and closing. The option's fee and spread are the same for
+every rule.
+
+**One sensitivity on the hedge:** the expiry's own future where both fills exist, against the perpetual on the same
+pairs.
+
+## Inference
+
+Two primary endpoints, each judged on a 97.5% interval (Bonferroni):
+
+- **P1:** day-equal mean absolute volatility error on interior held-out strikes, arbitrage-free entrant minus
+  linear interpolation.
+- **P2:** `G = 1 - Var(net e_MV) / Var(net e_B)`, pooled over pairs, with the interval formed on the log ratio.
+
+Everything else gets a 95% interval and no significance language, including the arbitrage-free entrant minus free
+SVI, which is reported as the accuracy cost of removing arbitrage.
+
+Intervals are percentile intervals from a circular block bootstrap of whole UTC days in blocks of 5 (10,000 draws,
+fixed seed, the same days for all methods; blocks of 1 and 10 as sensitivity). 183 days is only about 37 blocks.
+Also shown: `G` without its most influential day, the share of squared error in the 5 largest days, and the
+day-equal mean of the log ratio of squared errors. "Reduces variance" is claimed only if the interval for P2
+excludes zero and the sign survives removing the most influential day. If an interval includes zero the statement is
+"not detected at this sample size".
+
+## Controls that must pass before the holdout is run
+
+1. Synthetic SSVI prices with noise, on real trade times and strikes: the error against the noiseless surface is
+   close to zero and the noise yardstick is recovered.
+2. A synthetic constant-volatility world on real forwards: the interval for `G` covers zero.
+3. Truncation: deleting all data after a time `t` leaves every forward, coefficient and hedge dated `t` or earlier
+   unchanged.
+
+## Seen before this plan was written
+
+Exploratory prototypes on parts of the fit period (21 November 2024 to 5 March 2025, at most 71 days) were used to
+size and correct the design. They are not results, but they were seen:
+
+- Interior held-out error in volatility points, 71 days: flat 2.93, linear 0.74, SVI 0.62, SSVI 0.93, constrained SVI
+  0.70. On all held-out strikes constrained SVI was better than free SVI by 0.43.
+- Trade noise between 0.38 and 0.53 points in mean absolute terms.
+- Minimum-variance gain `G` between -3.1% and +0.4% over 16 variants; smile delta 1.06 times Black's variance in one
+  version. Five days held about half of all squared hedging error.
+- The futures-basis forward was within 1 to 5 basis points (median) of the exchange-implied one.
+- From the holdout: the number of trades returned by one-day endpoint probes, and two index prints.
+
+## Changes after the first commit
+
+None.
