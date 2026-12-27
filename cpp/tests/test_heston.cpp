@@ -101,3 +101,14 @@ TEST(Heston, RejectsBadInput) {
   EXPECT_THROW(vs::heston_price(kLewis, 100.0, -1.0, 1.0, true), std::invalid_argument);
   EXPECT_THROW(vs::heston_mc(kLewis, 100.0, 100.0, 1.0, true, 1, 10, 1), std::invalid_argument);
 }
+
+TEST(Heston, DegenerateAndExtremeInput) {
+  const auto now = vs::heston_mc(kLewis, 100.0, 90.0, 0.0, true, 10, 10, 1);
+  EXPECT_EQ(now.price, 10.0);
+  EXPECT_EQ(now.forward_mean, 100.0);
+  const auto still = vs::heston_mc({0.0, 1.0, 0.0, 0.5, 0.0}, 100.0, 110.0, 1.0, false, 10, 10, 1);
+  EXPECT_EQ(still.price, 10.0);
+  EXPECT_THROW(vs::heston_mc(kLewis, 100.0, 90.0, -1.0, true, 10, 10, 1), std::invalid_argument);
+  // hundreds of thousands of standard deviations away: refuse instead of integrating a million panels
+  EXPECT_THROW(vs::heston_price({1e-8, 1.0, 1e-8, 0.5, 0.0}, 100.0, 150.0, 1e-4, true), std::invalid_argument);
+}

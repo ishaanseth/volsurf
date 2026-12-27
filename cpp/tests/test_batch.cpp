@@ -79,4 +79,11 @@ TEST(Batch, SnapshotFitsDoNotDependOnThreadCount) {
   for (const double g : one.min_g) EXPECT_GE(g, -1e-12);
   snaps.back() -= 1;
   EXPECT_THROW(vs::fit_snapshots({snaps, cells, t, k, vol, w}, {}, 3U, 1), std::invalid_argument);
+  for (const auto& break_it : {+[](vs::FitConfig& c) { c.check_points = 1; }, +[](vs::FitConfig& c) { c.repair_step = 0.0; },
+                               +[](vs::FitConfig& c) { c.huber = std::nan(""); }}) {
+    vs::FitConfig bad;
+    break_it(bad);
+    snaps.back() = static_cast<std::int64_t>(t.size());
+    EXPECT_THROW(vs::fit_snapshots({snaps, cells, t, k, vol, w}, bad, 3U, 1), std::invalid_argument);
+  }
 }

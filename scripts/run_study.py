@@ -5,6 +5,7 @@ python scripts/run_study.py development    all numbers on the development period
 python scripts/run_study.py controls       synthetic and truncation checks
 python scripts/run_study.py rehearsal      once; the holdout command on the last six months of the fit period
 python scripts/run_study.py holdout        once; refuses if a result exists or anything is uncommitted
+python scripts/run_study.py reproduce      recompute every stage and compare it with results/, writing nothing
 """
 
 from __future__ import annotations
@@ -155,9 +156,13 @@ def score(name: str, entrant: str | None) -> dict[str, Any]:
         )
     one = q1.summarise(r, entrant)
     t1 = time.time()
-    pairs = q2.make_pairs(q2_files, entrant, q2.load_perpetual())
+    perpetual = q2.load_perpetual()
+    pairs = q2.make_pairs(q2_files, entrant, perpetual)
     scored = q2.hedge(pairs, epoch_day(first), epoch_day(last) - 1)
     two = q2.summarise(pairs, scored, epoch_day(first), epoch_day(last) - 1)
+    path = controls.same_path(q2_files, entrant, scored, epoch_day(first), epoch_day(last) - 1, perpetual)
+    two["same_path"] = path
+    two["claim"] = q2.claim(two["P2"], two["influence"]["G_without_it"], path["real_minus_constant_log_ratio"])
     if git("rev-parse", "HEAD") != before["commit"] or uncommitted() != before["uncommitted"]:
         raise SystemExit("the code changed while the study was running; nothing was written")
     return {
@@ -201,16 +206,58 @@ def run_controls(entrant: str) -> dict[str, Any]:
     return out
 
 
+def differences(new: Any, old: Any, path: str = "") -> list[tuple[str, float]]:
+    """Every number of ``old`` with its relative distance to ``new``; infinity where anything else differs."""
+    if isinstance(old, dict) and isinstance(new, dict) and old.keys() == new.keys():
+        return [d for k in old for d in differences(new[k], old[k], f"{path}.{k}")]
+    if isinstance(old, list) and isinstance(new, list) and len(old) == len(new):
+        return [d for i, (a, b) in enumerate(zip(new, old, strict=True)) for d in differences(a, b, f"{path}[{i}]")]
+    if new == old:
+        return [(path, 0.0)]
+    if isinstance(new, int | float) and isinstance(old, int | float) and not isinstance(old, bool):
+        return [(path, abs(new - old) / max(abs(new), abs(old), 1e-6))]
+    return [(path, math.inf)]
+
+
+def reproduce(tolerance: float = 1e-6) -> None:
+    """Recompute what results/ holds. Scoring the holdout again here changes nothing: no choice can follow it."""
+    dev = files_between(*PERIODS["development"])
+    failed = False
+    for name in ("forward_check", "development", "controls", "rehearsal", "holdout"):
+        if not (RESULTS / f"{name}.json").exists():
+            print(f"{name}: no stored result")
+            continue
+        old = read(name)
+        if name == "forward_check":
+            new = controls.forward_check(dev)
+        elif name == "controls":
+            new = run_controls(old["entrant"])
+        else:
+            new = score(name, None if name == "development" else old["entrant"])
+        for skip in ("provenance", "seconds"):
+            new.pop(skip, None), old.pop(skip, None)
+        found = differences(plain(new), old)
+        path, worst = max(found, key=lambda d: d[1])
+        failed |= worst > tolerance
+        print(f"{name}: {len(found):,} values, largest relative difference {worst:.1e} ({path.lstrip('.')})")
+    if failed:
+        raise SystemExit("some results were not reproduced")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["forward", "controls", *PERIODS])
+    ap.add_argument("stage", choices=["forward", "controls", *PERIODS, "reproduce"])
     stage = ap.parse_args().stage
+    if stage == "reproduce":
+        reproduce()
+        return
     dev = files_between(*PERIODS["development"])
     if stage == "forward":
         write("forward_check", controls.forward_check(dev) | {"provenance": provenance(dev)})
     elif stage == "controls":
         state = provenance(dev)
-        write("controls", run_controls(read("development")["entrant"]) | {"provenance": state})
+        entrant = str(read("development")["entrant"])
+        write("controls", {"entrant": entrant} | run_controls(entrant) | {"provenance": state})
     elif stage == "development":
         write(stage, score(stage, None))
     else:

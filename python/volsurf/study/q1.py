@@ -250,10 +250,13 @@ def noise_floor(noise: pd.DataFrame) -> dict[str, float]:
     d2 = noise["d"] ** 2
     opp, same = noise["opposite"], ~noise["opposite"]
     mad = float(noise.loc[opp, "d"].mean())
+    by_day = float(noise[opp].groupby("day")["d"].mean().mean())  # weighted like the errors it is shown next to
     return {
         "rmse": 100 * float(np.sqrt((d2[opp].mean() + d2[same].mean()) / 4)),
         "mae_low": 100 * mad / 2,
         "mae_high": 100 * mad / np.sqrt(2),
+        "mae_low_by_day": 100 * by_day / 2,
+        "mae_high_by_day": 100 * by_day / np.sqrt(2),
         "pairs_opposite": int(opp.sum()),
         "pairs_same": int(same.sum()),
     }

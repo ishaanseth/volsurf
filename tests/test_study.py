@@ -249,3 +249,21 @@ def test_reference_volatility_solver_agrees():
     p = _core.inverse_price(f, k, t, v, call.astype(np.uint8))
     np.testing.assert_allclose(reference.inverse_price(f, k, t, v, call), p, atol=1e-14)
     np.testing.assert_allclose(reference.implied_vol(p, f, k, t, call), v, atol=1e-9)
+
+
+def test_claim_covers_every_outcome():
+    beyond, within = {"lo": -0.3, "hi": -0.1}, {"lo": -0.3, "hi": 0.1}
+    assert q2.claim({"lo": -0.2, "hi": -0.1}, -0.1, within) == "increased variance"
+    assert q2.claim({"lo": -0.2, "hi": 0.1}, 0.1, beyond) == "not detected at this sample size"
+    assert q2.claim({"lo": 0.1, "hi": 0.2}, -0.1, beyond) == "depends on one day; no claim"
+    assert "constant volatility" in q2.claim({"lo": 0.1, "hi": 0.2}, 0.1, within)
+    assert q2.claim({"lo": 0.1, "hi": 0.2}, 0.1, beyond) == "reduced variance in this period"
+
+
+def test_widened_interval_scales_on_the_log_ratio():
+    g = {"estimate": 0.2, "lo": 0.1, "hi": 0.3}
+    same = q2.widened(g, 1.0)
+    assert np.allclose([same["lo"], same["hi"]], [0.1, 0.3])
+    wide = q2.widened(g, 2.0)
+    assert np.allclose(np.log((1 - wide["hi"]) / 0.8), 2 * np.log(0.7 / 0.8))
+    assert wide["lo"] < 0.1 < 0.3 < wide["hi"]

@@ -11,7 +11,7 @@ import pandas as pd
 
 from volsurf import _core
 from volsurf.data import prepare as P
-from volsurf.study import q1, q2
+from volsurf.study import q1, q2, stats
 from volsurf.study import trades as T
 
 HALF_SPREAD = 0.004  # volatility; with NOISE the size of real trade noise
@@ -119,6 +119,31 @@ def hedging_worlds(files: list[Path], entrant: str) -> dict[str, object]:
         g = q2.compare(m["day"].to_numpy(), q2.net(m, "mv"), q2.net(m, "black"), level=0.975)
         out[name] = g | {"pass": bool(g["lo"] <= 0 <= g["hi"] if name == "constant" else g["lo"] > 0)}
     return out
+
+
+def same_path(
+    files: list[Path], entrant: str, scored: pd.DataFrame, first_day: int, last_day: int, perpetual: pd.DataFrame
+) -> dict[str, object]:
+    """What the minimum-variance rule gets on the scored period's own prices if volatility never moves.
+
+    ``G`` depends on the path of the price, so the real gain is read against this one. The difference of the
+    log variance ratios, real minus constant, resamples the same days for both; below zero the real gain is larger.
+    """
+    p = q2.make_pairs(files, entrant, perpetual, synthetic_reader(lambda t: np.full(len(t), ATM_VOL)))
+    m = q2.hedge(p, first_day, last_day)
+    sums = {}
+    for name, x in (("real", scored), ("constant", m)):
+        mv, black = q2.net(x, "mv"), q2.net(x, "black")
+        day, s = stats.day_sums(x["day"].to_numpy(), [mv, mv * mv, black, black * black])
+        sums[name] = pd.DataFrame(s, index=day)
+    both = sums["real"].join(sums["constant"], how="inner", lsuffix="_real", rsuffix="_constant").to_numpy()
+    difference = stats.bootstrap(
+        both, lambda x: stats.log_variance_ratio(x[..., :5]) - stats.log_variance_ratio(x[..., 5:])
+    )
+    return {
+        "G": q2.compare(m["day"].to_numpy(), q2.net(m, "mv"), q2.net(m, "black"), level=0.975),
+        "real_minus_constant_log_ratio": difference,
+    }
 
 
 def truncation(files: list[Path], entrant: str, extra: int = 20) -> dict[str, object]:

@@ -101,7 +101,7 @@ LmResult minimise(std::span<double> p, Fn&& fn, const LmOptions& opt = {}) {
     const std::vector<double>& normal = eq.matrix();
     const std::vector<double>& grad = eq.gradient();
     bool accepted = false;
-    double gain = 0.0, step_size = 0.0, p_size = 0.0;
+    double gain = 0.0, step_size = std::numeric_limits<double>::infinity(), p_size = 0.0;
     for (int attempt = 0; attempt < 30 && !accepted; ++attempt) {
       damped = normal;
       step = grad;
@@ -135,8 +135,9 @@ LmResult minimise(std::span<double> p, Fn&& fn, const LmOptions& opt = {}) {
         if (ok && step_size <= opt.xtol * (p_size + opt.xtol)) break;
       }
     }
-    if (!accepted || gain <= opt.ftol * (out.cost + 1e-300) || step_size <= opt.xtol * (p_size + opt.xtol)) {
-      out.converged = true;
+    const bool small_step = step_size <= opt.xtol * (p_size + opt.xtol);
+    if (!accepted || small_step || gain <= opt.ftol * (out.cost + 1e-300)) {
+      out.converged = accepted || small_step;  // otherwise no step could be computed at all
       return out;
     }
     eq.reset();

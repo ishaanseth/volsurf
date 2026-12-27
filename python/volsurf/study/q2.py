@@ -196,6 +196,30 @@ def compare(
     }
 
 
+def widened(g: dict[str, float], factor: float = 1.5) -> dict[str, float]:
+    """The interval of ``compare`` stretched around its estimate on the log scale (a sensitivity, see PLAN.md)."""
+    mid = np.log(1 - g["estimate"])
+    return {
+        "estimate": g["estimate"],
+        "lo": float(1 - np.exp(mid + factor * (np.log(1 - g["lo"]) - mid))),
+        "hi": float(1 - np.exp(mid + factor * (np.log(1 - g["hi"]) - mid))),
+        "factor": factor,
+    }
+
+
+def claim(p2: dict[str, float], without_top_day: float, real_minus_constant: dict[str, float]) -> str:
+    """The only statement PLAN.md allows about P2, fixed before the rehearsal."""
+    if p2["hi"] < 0:
+        return "increased variance"
+    if p2["lo"] <= 0:
+        return "not detected at this sample size"
+    if without_top_day <= 0:
+        return "depends on one day; no claim"
+    if real_minus_constant["hi"] >= 0:
+        return "reduced variance in this period, but not by more than on the same prices with constant volatility"
+    return "reduced variance in this period"
+
+
 def influence(day: np.ndarray, a: np.ndarray, b: np.ndarray) -> dict[str, float | str]:
     """G without the day whose removal changes it most, and how concentrated the squared error is."""
     u, sums = stats.day_sums(day, [a, a * a, b, b * b])
@@ -268,6 +292,7 @@ def summarise(p: pd.DataFrame, m: pd.DataFrame, first_day: int, last_day: int, o
             "median_vol": float(q["vol"].median()),
         }
 
+    primary = compare(day, mv, black, level=0.975)
     out: dict[str, object] = {
         "pairs": len(m),
         "days": int(len(np.unique(day))),
@@ -276,7 +301,8 @@ def summarise(p: pd.DataFrame, m: pd.DataFrame, first_day: int, last_day: int, o
         "no_hedge_fill": int((p["paired"] & (p["h0"].isna() | p["h1"].isna())).sum()),
         "paired": describe(p[p["paired"]]),
         "unpaired": describe(p[~p["paired"]]),
-        "P2": compare(day, mv, black, level=0.975),
+        "P2": primary,
+        "P2_widened": widened(primary),
         "P2_block1": compare(day, mv, black, level=0.975, block=1),
         "P2_block10": compare(day, mv, black, level=0.975, block=10),
         "influence": influence(day, mv, black),

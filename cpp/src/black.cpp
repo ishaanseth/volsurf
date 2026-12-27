@@ -220,7 +220,8 @@ double implied_total_vol(double coin_price, double forward, double strike, bool 
     } else {
       lo = std::max(lo, s);
     }
-    const double newton = -f / first;
+    // a slope that overflowed would give a step of zero, which must not look like convergence: bisect instead
+    const double newton = std::isfinite(first) ? -f / first : kNaN;
     const double ratio = curvature + (h * h / s - 0.25 * s);
     const double denom = 1.0 + 0.5 * newton * ratio;
     double next = s + (denom > 0.3 && std::isfinite(denom) ? newton / denom : newton);

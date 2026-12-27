@@ -1,6 +1,7 @@
 #include "volsurf/batch.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -75,6 +76,13 @@ SurfaceColumns fit_snapshots(const SnapshotColumns& in, const FitConfig& cfg, un
   check_offsets(in.snap_start, n_slices, "snap_start must rise from 0 to the number of slices");
   check_offsets(in.cell_start, n_cells, "cell_start must rise from 0 to the number of cells");
   if (in.cell_start.size() != n_slices + 1) throw std::invalid_argument("cell_start needs one entry per slice plus one");
+
+  const auto positive = [](double x) { return x > 0.0 && std::isfinite(x); };
+  if (cfg.penalty_points < 2 || cfg.check_points < 2 || !positive(cfg.huber) || !positive(cfg.grid_width) ||
+      !positive(cfg.penalty) || !(cfg.g_margin >= 0.0) || !(cfg.gap_margin >= 0.0) || !(cfg.repair_step > 1e-6) ||
+      !(cfg.repair_step <= 1.0)) {
+    throw std::invalid_argument("invalid FitConfig: a grid, scale or repair step is out of range");
+  }
 
   constexpr double nan = std::numeric_limits<double>::quiet_NaN();
   SurfaceColumns out;

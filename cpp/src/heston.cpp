@@ -90,6 +90,10 @@ void heston_prices(const HestonParams& p, double forward, double t, std::span<co
   }
   // At most half an oscillation of exp(-iuk) per panel, and panels that shrink towards u = 0, where
   // the integrand varies on the scale of 1/2 because of the 1/(u^2 + 1/4) factor.
+  constexpr double kMaxPanels = 1e5;
+  if (u_max * k_max > kMaxPanels * std::numbers::pi) {
+    throw std::invalid_argument("strike too many standard deviations from the forward");
+  }
   std::vector<double> edges{0.0};
   double width = 0.25;
   const double widest = std::min(std::numbers::pi / std::max(k_max, 1e-3), std::max(0.5, u_max / 24.0));
@@ -180,6 +184,12 @@ McResult heston_mc(const HestonParams& p, double forward, double strike, double 
                    std::size_t steps, std::uint64_t seed, unsigned threads) {
   validate(p);
   if (pairs < 2 || steps == 0) throw std::invalid_argument("need at least 2 pairs and 1 step");
+  if (!(forward > 0.0) || !(t >= 0.0) || !std::isfinite(t)) {
+    throw std::invalid_argument("forward must be positive and t finite and non-negative");
+  }
+  if (t == 0.0 || (p.v0 == 0.0 && p.vbar == 0.0)) {  // nothing is random
+    return {std::max(is_call ? forward - strike : strike - forward, 0.0), 0.0, forward, 0.0};
+  }
   // Andersen (2008), "Simple and efficient simulation of the Heston stochastic volatility model".
   const double dt = t / static_cast<double>(steps);
   const double e = std::exp(-p.kappa * dt);
