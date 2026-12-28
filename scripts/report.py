@@ -26,8 +26,12 @@ NAMES = {
     "ssvi": "SSVI",
     "constrained": "Constrained SVI",
     "mark": "Deribit mark (sees the order book)",
+    "pchip": "PCHIP",
+    "akima": "Akima",
 }
 ORDER = ("flat", "ssvi", "linear", "svi", "constrained")
+CURVES = ("pchip", "akima")  # added after the holdout was scored
+SHOWN = ("flat", "ssvi", "linear", *CURVES, "svi", "constrained")
 PERIODS = ("development", "rehearsal", "holdout")
 
 
@@ -36,16 +40,16 @@ def load(name: str) -> dict[str, Any]:
     return dict(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else {}
 
 
-def figure_q1(r: dict[str, Any], path: Path) -> None:
+def figure_q1(r: dict[str, Any], later: dict[str, Any], path: Path) -> None:
     import matplotlib.pyplot as plt
 
     q = r["q1"]
-    fig, (left, right) = plt.subplots(1, 2, figsize=(9.6, 3.5), sharey=True, width_ratios=(1.5, 1))
-    rows = range(len(ORDER))
+    fig, (left, right) = plt.subplots(1, 2, figsize=(9.6, 4.2), sharey=True, width_ratios=(1.5, 1))
+    rows = range(len(SHOWN))
     left.axvspan(q["noise"]["mae_low_by_day"], q["noise"]["mae_high_by_day"], color=BAND, lw=0, zorder=0)
     left.text(
         sum(q["noise"][k] for k in ("mae_low_by_day", "mae_high_by_day")) / 2,
-        len(ORDER) - 0.42,
+        len(SHOWN) - 0.42,
         "noise of\none trade ",
         ha="right",
         va="bottom",
@@ -55,20 +59,30 @@ def figure_q1(r: dict[str, Any], path: Path) -> None:
     mark = q["inside_vol"]["mark"]["estimate"]
     left.axvline(mark, color=AXIS, lw=1.2, zorder=1)
     left.annotate("Deribit's mark", (mark, -0.45), (5, 0), textcoords="offset points", fontsize=8, color=MUTED)
-    for y, m in zip(rows, ORDER, strict=True):
-        v = q["inside_vol"][m]
+    for y, m in zip(rows, SHOWN, strict=True):
+        source = later if m in CURVES else q
+        v = source["inside_vol"][m]
         c = BLUE if m == r["entrant"] else GREY
         left.plot([v["lo"], v["hi"]], [y, y], color=c, lw=2, solid_capstyle="round")
-        left.plot(v["estimate"], y, "o", ms=8, color=c, mec="white", mew=1.5)
+        hollow = {"mfc": "white", "mec": c} if m in CURVES else {"mfc": c, "mec": "white"}
+        left.plot(v["estimate"], y, "o", ms=8, mew=1.5, **hollow)
         left.annotate(
             f"{v['estimate']:.2f}", (v["hi"], y), (8, 0), textcoords="offset points", va="center", fontsize=9, color=INK
         )
-        a = q["arbitrage"][m]["traded_any"]
-        right.barh(y, a, height=0.42, color=c)
+        a = source["arbitrage"][m]["traded_any"]
+        right.barh(y, a, height=0.42, **({"color": "white", "ec": c, "lw": 1.5} if m in CURVES else {"color": c}))
         right.annotate(percent(a), (a, y), (5, 0), textcoords="offset points", va="center", fontsize=9, color=INK)
-    left.set_yticks(list(rows), [NAMES[m] for m in ORDER], color=INK)
+    left.text(
+        1.35,
+        SHOWN.index("pchip") + 0.5,
+        "hollow: added after the\nholdout was scored",
+        va="center",
+        fontsize=8,
+        color=MUTED,
+    )
+    left.set_yticks(list(rows), [NAMES[m] for m in SHOWN], color=INK)
     left.set_xlim(0, None)
-    left.set_ylim(-0.6, len(ORDER) + 0.15)
+    left.set_ylim(-0.6, len(SHOWN) + 0.15)
     right.set_xlim(0, 100)
     left.set_xlabel("Mean absolute error on held-out strikes, volatility points", color=MUTED)
     right.set_xlabel("Smiles with arbitrage between traded strikes, %", color=MUTED)
@@ -141,6 +155,11 @@ def span(v: dict[str, Any], scale: float = 1.0, digits: int = 1, unit: str = "")
     return f"{a:.{digits}f}{unit} ({b:.{digits}f} to {c:.{digits}f})"
 
 
+def signed(v: dict[str, Any]) -> str:
+    """A difference in points, '+estimate (lo to hi)'."""
+    return f"{v['estimate']:+.3f} ({v['lo']:.3f} to {v['hi']:.3f})"
+
+
 def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
     """Everything the README may use, already formatted."""
     v: dict[str, str] = {}
@@ -173,7 +192,7 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
             ("diff3", planned["heston_minus_ssvi_from_3_days"]),
             ("wider_diff", wider["differences_inside"]["heston_minus_ssvi"]),
         ):
-            v[f"heston.{name}"] = f"{d['estimate']:+.3f} ({d['lo']:.3f} to {d['hi']:.3f})"
+            v[f"heston.{name}"] = signed(d)
         v["heston.days"] = str(planned["days"])
         for name in ("kappa", "xi"):
             v[f"heston.{name}_change"] = f"{planned['median_daily_change'][name]:.0f}%"
@@ -229,8 +248,23 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
             f"{100 * abs(h['P2'][k]):.0f}% {'lower' if h['P2'][k] > 0 else 'higher'}" for k in ("estimate", "hi", "lo")
         ]
         v[f"{p}.G_side"], v[f"{p}.G_sides"] = side[0], f"{side[1]} to {side[2]}"
-        d = q["differences_inside"]["ssvi_minus_linear"]
-        v[f"{p}.ssvi_diff"] = f"{d['estimate']:+.3f} ({d['lo']:.3f} to {d['hi']:.3f})"
+        v[f"{p}.ssvi_diff"] = signed(q["differences_inside"]["ssvi_minus_linear"])
+        later = load("baselines")[p]
+        for m in CURVES:
+            for name, where in (("inside", "inside_vol"), ("outside", "outside_vol"), ("next", "next_hour_inside")):
+                v[f"{p}.{name}.{m}"] = f"{later[where][m]['estimate']:.3f}"
+            v[f"{p}.btc.{m}"] = f"{1e4 * later['inside_coin'][m]['estimate']:.2f}"
+            for name, key in (("arb", "traded_any"), ("wide", "wide_any"), ("material", "material")):
+                v[f"{p}.{name}.{m}"] = percent(later["arbitrage"][m][key])
+            gap, error = later["differences_inside"], later["inside_vol"][m]["estimate"]
+            ours, linear = -gap[f"{e}_minus_{m}"]["estimate"], gap[f"linear_minus_{m}"]["estimate"]
+            v[f"{p}.vs_{m}"], v[f"{p}.ssvi_vs_{m}"] = (signed(gap[f"{x}_minus_{m}"]) for x in (e, "ssvi"))
+            v[f"{p}.{m}_size"] = "{:.3f} ({:.3f} to {:.3f})".format(
+                *(-gap[f"{e}_minus_{m}"][k] for k in ("estimate", "hi", "lo"))
+            )
+            v[f"{p}.largest.{m}"] = f"{later['largest_error_inside'][m]:,.0f}"
+            v[f"{p}.{m}_cut"] = f"{100 * ours / error:.0f}%"
+            v[f"{p}.{m}_share"] = f"{100 * linear / (linear + ours):.0f}%"  # of the lead over linear interpolation
         v[f"{p}.strikes_scored"] = f"{q['strikes_scored']:,}"
         v[f"{p}.smiles"] = f"{q['slices_tested'] // 5:,}"
         n = (dt.date.fromisoformat(r["last_day"]) - dt.date.fromisoformat(r["first_day"])).days + 1
@@ -301,27 +335,33 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
             ],
             [
                 [
-                    NAMES[m],
+                    NAMES[m] + (" †" if m in CURVES else ""),
                     v[f"holdout.inside.{m}"],
                     v[f"holdout.btc.{m}"],
                     v[f"holdout.outside.{m}"],
                     v.get(f"holdout.arb.{m}", ""),
                     v.get(f"holdout.wide.{m}", ""),
                 ]
-                for m in (*ORDER, "mark")
+                for m in (*SHOWN, "mark")
             ],
         )
         tau = {(1.0, 3.0): "1-3", (3.0, 10.0): "3-10", (10.0, 35.0): "10-35", (35.0, 400.1): "35-400"}
         z = {None: "z < -1.5", -1.5: "-1.5 to -0.5", -0.5: "-0.5 to 0.5", 0.5: "0.5 to 1.5", 1.5: "z > 1.5"}
         grid = {(tuple(b["tau"]), b["z"][0]): b for b in q["buckets"]}
+        smooth = {(tuple(b["tau"]), b["z"][0]): min(b["vol"].values()) for b in load("baselines")["holdout"]["buckets"]}
+        cells = [(b["vol"][final["entrant"]], smooth[key]) for key, b in grid.items() if "vol" in b]
+        v["cells"], v["cells_lost"] = str(len(cells)), str(sum(ours > curve for ours, curve in cells))
         v["q1_buckets"] = table(
             ["Days to expiry", *z.values()],
             [
                 [
                     name,
                     *(
-                        f"{b['vol'][final['entrant']]:.2f} / {b['vol']['linear']:.2f}" if "vol" in b else ""
-                        for b in (grid[t, lo] for lo in z)
+                        " / ".join(f"{x:.2f}" for x in (b["vol"][final["entrant"]], smooth[t, lo], b["vol"]["linear"]))
+                        if "vol" in b
+                        else ""
+                        for lo in z
+                        for b in [grid[t, lo]]
                     ),
                 ]
                 for t, name in tau.items()
@@ -382,7 +422,7 @@ def main() -> None:
             if (ROOT / page).read_text(encoding="utf-8") != render(template, v):
                 sys.exit(f"{page} does not match results/: run python scripts/report.py")
         return
-    figure_q1(results[a.figures_for], ROOT / "docs" / "q1_accuracy.png")
+    figure_q1(results[a.figures_for], load("baselines")[a.figures_for], ROOT / "docs" / "q1_accuracy.png")
     figure_q2(results, load("controls"), ROOT / "docs" / "q2_hedging.png")
     for page, template in PAGES.items():
         (ROOT / page).write_text(render(template, v), encoding="utf-8", newline="\n")

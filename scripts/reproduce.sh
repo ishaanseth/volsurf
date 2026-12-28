@@ -20,6 +20,7 @@ if [ ! -f data/processed/holdout/2026-12-26.parquet ]; then
   python scripts/prepare.py
 fi
 python scripts/run_study.py reproduce
+python scripts/baselines.py
 python scripts/diagnostics.py >/dev/null
 python scripts/heston.py >/dev/null
 python scripts/report.py

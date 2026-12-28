@@ -318,6 +318,36 @@ Nothing was changed afterwards. Two things to know when reading it:
 - `scripts/diagnostics.py` was added after the run. It describes the largest day of the hedging result and simulates how
   often the P2 interval is right. It changes no result and no sentence chosen in advance.
 
+**5. Two stronger baselines, added after the holdout was scored** (29 December 2026). Linear interpolation is a weak baseline for a
+curved smile, and the plan did not see that. `scripts/baselines.py` now scores PCHIP and Akima, two standard smooth interpolations,
+on the same strikes in all three periods and writes `results/baselines.json`.
+
+- *Status.* Exploratory. This was not pre-registered: every holdout result was known when the two methods were chosen. It tuned nothing,
+  since neither has a setting, and it changed no planned result: the planned methods, the entrant, P1, P2 and `results/holdout.json` are as
+  they were. The script computes all planned Q1 numbers again beside the new ones and stops if one differs from the stored value.
+- *Method.* For each expiry, a curve through the implied volatilities of the fitted strikes as a function of `k`, held flat beyond the end
+  strikes, as for linear interpolation. Cells, folds, filters, scoring and arbitrage tests are those of Q1. The intervals are 97.5%
+  ones like that of P1, without a correction for the number of comparisons. Akima can fall below zero between noisy strikes; such a
+  volatility counts as zero. Squaring it instead, as a first trial did, changes Akima's error by less than 0.004 points in every period.
+
+| Interior error, points | Development | Rehearsal | Holdout |
+| --- | ---: | ---: | ---: |
+| Linear interpolation (planned) | 0.663 | 0.673 | 0.764 |
+| PCHIP | 0.591 | 0.598 | 0.663 |
+| Akima | 0.585 | 0.615 | 0.652 |
+| Constrained SVI (planned) | 0.552 | 0.550 | 0.614 |
+| Constrained SVI minus PCHIP | -0.038 (-0.045 to -0.031) | -0.049 (-0.061 to -0.037) | -0.049 (-0.068 to -0.033) |
+| Constrained SVI minus Akima | -0.033 (-0.041 to -0.025) | -0.066 (-0.126 to -0.034) | -0.038 (-0.060 to -0.021) |
+
+- *What it changes in the reading of P1.* In the holdout constrained SVI is 20% better than linear interpolation but only 7% better than PCHIP
+  and 6% better than Akima, which get 68% and 75% of its lead over linear interpolation. The statement agreed in change 3, that the gain comes
+  from the shape of SVI, was too strong and is replaced: most of the gain over linear interpolation is available to a standard smooth
+  interpolation of the same strikes, and the fitted SVI curve adds the rest. The other half of that statement stands, since free SVI gains as
+  much as constrained SVI: none of it comes from removing arbitrage. The 20% is not quoted without the 7% and 6%.
+- *Arbitrage.* Smoothness does not remove it: between traded strikes 75.7% of PCHIP smiles and 75.9% of Akima smiles have some in the
+  holdout, against 77.4% for linear interpolation and none for constrained SVI.
+- *Akima in the rehearsal* is worse than PCHIP because it overshoots on a few noisy strikes. On the worst it is off by 1,553 points.
+
 ## Extension: Heston against SSVI (written before any Heston fit to this data)
 
 *Question.* How well does the Heston model, with five constant parameters for a whole snapshot, price held-out strikes compared

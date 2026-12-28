@@ -2,17 +2,21 @@
 
 A C++20 engine (Black-76 and coin-settled prices, Greeks, implied volatility, Heston, SVI and SSVI surfaces) with
 Python bindings, tested on **{{trades}} real Deribit BTC option trades**. The study was planned in advance
-([PLAN.md](PLAN.md)) and its last six months were scored once.
+([PLAN.md](PLAN.md)) and its last six months were scored once. Two stronger baselines were added after that; they are marked †.
 
 **Findings on the holdout**
 
-1. **The arbitrage-constrained surface prices unseen strikes to {{holdout.inside.constrained}} volatility points, {{holdout.P1_cut}} better than linear
-   interpolation** ({{holdout.inside.linear}}). The gap is {{holdout.P1_size}}. The gain comes from the shape
-   of the SVI curve, not from removing arbitrage: SVI without constraints scores {{holdout.inside.svi}}, and SSVI, which is
-   arbitrage-free too but stiffer, scores {{holdout.inside.ssvi}} and loses to linear interpolation.
+1. **The arbitrage-constrained surface prices unseen strikes to {{holdout.inside.constrained}} volatility points: {{holdout.P1_cut}} better than linear
+   interpolation ({{holdout.inside.linear}}), but only {{holdout.pchip_cut}} better than PCHIP† ({{holdout.inside.pchip}}) and {{holdout.akima_cut}} better than Akima†
+   ({{holdout.inside.akima}}), two standard smooth interpolations.** The planned comparison is the gap to linear interpolation, {{holdout.P1_size}}.
+   The gaps to PCHIP, {{holdout.pchip_size}}, and to Akima, {{holdout.akima_size}}, were measured after the holdout had been scored and are
+   exploratory. They show that linear interpolation is a weak baseline: PCHIP alone gets {{holdout.pchip_share}} of the surface's lead over
+   it, Akima {{holdout.akima_share}}. The fitted SVI curve adds the rest. Removing arbitrage adds no accuracy between the fitted strikes: SVI without constraints scores {{holdout.inside.svi}}, and SSVI, which
+   is arbitrage-free too but stiffer, scores {{holdout.inside.ssvi}} and loses to all three interpolations.
 2. **Removing arbitrage costs almost nothing where strikes trade**: {{holdout.vs_svi}} points against unconstrained SVI. Linear
    interpolation has arbitrage between the traded strikes in {{holdout.arb.linear}} of fits (worth more than half a price tick in
-   {{holdout.material.linear}}), unconstrained SVI in {{holdout.arb.svi}} ({{holdout.material.svi}}), the constrained surface in none.
+   {{holdout.material.linear}}), PCHIP† in {{holdout.arb.pchip}} ({{holdout.material.pchip}}), Akima† in {{holdout.arb.akima}} ({{holdout.material.akima}}), unconstrained SVI in
+   {{holdout.arb.svi}} ({{holdout.material.svi}}), the constrained surface in none.
 3. **No evidence that a smile-aware hedge helps.** With the minimum-variance delta the variance of the daily hedging error was
    {{holdout.G_side}} than with the plain Black delta (97.5% interval: {{holdout.G_sides}}). A reduction was {{holdout.claim}}. The sticky-smile
    delta was worse than Black in every period.
@@ -29,26 +33,37 @@ strikes ({{holdout.strikes_inside}} inside the fitted range), {{holdout.trades_s
 
 {{q1_table}}
 
+† Smooth curves through the implied volatilities of the fitted strikes of an expiry, held flat beyond them. They were added after the
+holdout had been scored, are exploratory and not part of the plan, tuned nothing and changed no planned result (change 5 in
+[PLAN.md](PLAN.md)).
+
 Errors are mean absolute errors on traded prices, for strikes inside the fitted range unless stated. A single
 trade is {{holdout.noise}} points from fair value on average, roughly the lowest score to expect (less for long expiries). Deribit's mark is a yardstick, not a
 competitor: it sees the order book of the very option being priced.
 
-- The interior ranking is the same in all three periods. Constrained SVI minus linear interpolation, in points: {{development.P1}}
+- The interior ranking of the planned methods is the same in all three periods. Constrained SVI minus linear interpolation, in points: {{development.P1}}
   in development, {{rehearsal.P1}} in the rehearsal, {{holdout.P1}} in the holdout.
+- Against the smooth baselines† the lead is smaller, and in every period the 97.5% interval excludes zero. Constrained SVI minus PCHIP:
+  {{development.vs_pchip}}, {{rehearsal.vs_pchip}}, {{holdout.vs_pchip}}. Minus Akima: {{development.vs_akima}},
+  {{rehearsal.vs_akima}}, {{holdout.vs_akima}}. Akima beats PCHIP in development and the holdout but not in the rehearsal
+  ({{rehearsal.inside.akima}} against {{rehearsal.inside.pchip}}), where its curve overshoots on a few noisy strikes and is off by {{rehearsal.largest.akima}} points on the worst.
 - SSVI minus linear interpolation (95% intervals): {{development.ssvi_diff}}, {{rehearsal.ssvi_diff}}, {{holdout.ssvi_diff}}.
 - Outside the fitted strikes the constraints matter: unconstrained SVI is off by {{holdout.outside.svi}} points, the constrained
   surface by {{holdout.outside.constrained}}.
-- The errors are for pricing within the same hour. One hour later they rise to {{holdout.next.constrained}} points (linear {{holdout.next.linear}}).
+- The errors are for pricing within the same hour. One hour later they rise to {{holdout.next.constrained}} points (linear {{holdout.next.linear}}, PCHIP† {{holdout.next.pchip}},
+  Akima† {{holdout.next.akima}}).
 - "Within 4 sd" extends the test to strikes that did not trade. There the constrained surface failed in
   {{holdout.wide_count}} of {{holdout.slices}} fits ({{holdout.smiles}} smiles, each fitted five times), on the calendar
   test, at a strike beyond the range of the repair.
-- The test counts any violation above 1e-9 of the forward. Violations worth more than half a price tick between traded strikes occur in
-  {{holdout.material.linear}} of fits for linear interpolation, {{holdout.material.svi}} for SVI and none for the constrained surface.
+- The test counts any violation above 1e-9 of the forward, however small; finding 2 also gives the share worth more than half a price tick.
 
 Interior error by time to expiry and by strike (`z`, at-the-money standard deviations from the forward), constrained
-SVI / linear interpolation, in volatility points:
+SVI / the better of PCHIP† and Akima† in that cell / linear interpolation, in volatility points:
 
 {{q1_buckets}}
+
+The surface loses to the better smooth curve in {{cells_lost}} of {{cells}} cells: three at the outer strikes, and one that is all but tied (35-400 days,
+0.5 to 1.5).
 
 ## Q2. Does a smile-aware hedge beat the Black delta?
 
@@ -136,6 +151,9 @@ figure is the one quoted.
 ## Limitations
 
 - One asset, one exchange, two years. The holdout has a crash in it; other periods may look different.
+- The planned baseline for pricing, linear interpolation, was too weak. PCHIP and Akima were chosen when every holdout result was known, so
+  that comparison is exploratory. Both pass through every fitted strike, noise included; a method that averages the noise without a
+  model was not tried and could come closer to the surface.
 - Trades, not quotes. Trade prices include half a spread and are not simultaneous. Each is moved to its own forward, but the smile
   is assumed fixed within the hour.
 - An expiry needs 8 traded strikes and a snapshot two such expiries, so quiet hours drop out: {{holdout.snapshots}} of {{holdout.scheduled}} snapshots on
