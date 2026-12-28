@@ -2,9 +2,11 @@
 (PLAN.md, change 5). Writes results/baselines.json; nothing planned depends on it.
 
 PCHIP and Akima are drawn through the implied volatilities of the fitted strikes of each expiry, as a function of
-k, and held flat beyond the end strikes, like linear interpolation. They have no settings. Cells, folds, filters,
-scoring, arbitrage tests and intervals are the code of Q1. The planned methods are computed again next to them and
-must equal the stored results, or nothing is written.
+k, and held flat beyond the end strikes, like linear interpolation. Nothing in them is tuned. The planned linear
+interpolation joins squared volatilities, so straight lines between the volatilities themselves are scored too, to
+tell the effect of the smooth curve from that of the quantity. Cells, folds, filters, scoring, arbitrage tests and
+intervals are the code of Q1. The planned methods are computed again next to them and must equal the stored results,
+or nothing is written.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.interpolate import Akima1DInterpolator, PchipInterpolator
+from scipy.interpolate import Akima1DInterpolator, PchipInterpolator, PPoly
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
@@ -30,7 +32,18 @@ from volsurf import _core  # noqa: E402
 from volsurf.study import q1  # noqa: E402
 from volsurf.study import trades as T  # noqa: E402
 
-CURVES = {"pchip": PchipInterpolator, "akima": partial(Akima1DInterpolator, method="akima")}
+
+def straight(x: np.ndarray, v: np.ndarray) -> PPoly:
+    """Straight lines between the points, with the four coefficients of a cubic."""
+    none = np.zeros(len(x) - 1)
+    return PPoly(np.array([none, none, np.diff(v) / np.diff(x), v[:-1]]), x)
+
+
+CURVES = {
+    "pchip": PchipInterpolator,
+    "akima": partial(Akima1DInterpolator, method="akima"),
+    "linear_vol": straight,
+}
 LEVEL = 0.975  # as for P1
 WORKERS = 5
 TOLERANCE = 1e-6  # as in "run_study.py reproduce"
@@ -62,7 +75,7 @@ def curve_vol(fit: T.Fitted, curve: str, row: np.ndarray, k: np.ndarray) -> np.n
 
 @contextmanager
 def registered() -> Iterator[None]:
-    """Makes both curves methods of Q1 for as long as it is open."""
+    """Makes the curves methods of Q1 for as long as it is open."""
     fit_cells, total_variance, methods = T.fit_cells, T.total_variance, q1.METHODS
 
     def fit_all(cells: pd.DataFrame, cfg: _core.FitConfig) -> T.Fitted:
@@ -73,7 +86,8 @@ def registered() -> Iterator[None]:
     def variance(fit: T.Fitted, method: str, row: np.ndarray, k: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         if method not in CURVES:
             return total_variance(fit, method, row, k)
-        vol = np.maximum(curve_vol(fit, method, row, k), 0.0)  # a negative volatility would count as arbitrage
+        # below zero there is no price: no variance, which the arbitrage tests flag, and not the square
+        vol = np.maximum(curve_vol(fit, method, row, k), 0.0)
         return vol * vol * fit.slices["t"].to_numpy()[row], np.full_like(k, np.nan)
 
     T.fit_cells, T.total_variance = fit_all, variance  # type: ignore[assignment]
@@ -107,13 +121,24 @@ def run(files: list[Path]) -> dict[str, pd.DataFrame]:
         return q1.run_days(files)
 
 
+def differences(strikes: pd.DataFrame, curves: tuple[str, ...]) -> dict[str, dict[str, float]]:
+    """Error of the planned methods minus that of each curve in points, day-equal, with intervals."""
+    planned = ("constrained", "svi", "ssvi", "linear")
+    d = q1.daily(strikes, [f"vol_{m}" for m in (*planned, *curves)]) * 100
+    return {
+        f"{m}_minus_{c}": q1._interval((d[f"vol_{m}"] - d[f"vol_{c}"]).to_numpy(), level=LEVEL)
+        for c in curves
+        for m in planned
+    }
+
+
 def summarise(period: str, r: dict[str, pd.DataFrame]) -> dict[str, Any]:
     stored = study.read(period)
     with registered():
         q = q1.summarise(r, stored["entrant"])
-        inner = r["strikes"][r["strikes"]["inside"]]
-        d = q1.daily(inner, [f"vol_{m}" for m in q1.METHODS]) * 100
+    inner = r["strikes"][r["strikes"]["inside"]]
     compared, worst = check_planned(q, stored["q1"])
+    rest = inner.drop(index=inner["vol_akima"].idxmax())
     print(f"{period}: {compared} planned values match the stored ones, largest relative difference {worst:.1e}")
     return {
         "days": q["days"],
@@ -121,10 +146,10 @@ def summarise(period: str, r: dict[str, pd.DataFrame]) -> dict[str, Any]:
         "slices_tested": q["slices_tested"],
         **{name: {c: q[name][c] for c in CURVES} for name in TABLES},  # type: ignore[index]
         "largest_error_inside": {c: 100 * float(inner[f"vol_{c}"].max()) for c in CURVES},
-        "differences_inside": {
-            f"{m}_minus_{c}": q1._interval((d[f"vol_{m}"] - d[f"vol_{c}"]).to_numpy(), level=LEVEL)
-            for c in CURVES
-            for m in ("constrained", "svi", "ssvi", "linear")
+        "differences_inside": differences(inner, tuple(CURVES)),
+        "akima_without_its_worst_strike": {
+            "error": 100 * float(q1.daily(rest, ["vol_akima"]).mean().iloc[0]),
+            "differences_inside": differences(rest, ("akima",)),
         },
         "buckets": [
             {"tau": b["tau"], "z": b["z"], "vol": {c: b["vol"][c] for c in CURVES}}

@@ -250,7 +250,7 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
         v[f"{p}.G_side"], v[f"{p}.G_sides"] = side[0], f"{side[1]} to {side[2]}"
         v[f"{p}.ssvi_diff"] = signed(q["differences_inside"]["ssvi_minus_linear"])
         later = load("baselines")[p]
-        for m in CURVES:
+        for m in (*CURVES, "linear_vol"):
             for name, where in (("inside", "inside_vol"), ("outside", "outside_vol"), ("next", "next_hour_inside")):
                 v[f"{p}.{name}.{m}"] = f"{later[where][m]['estimate']:.3f}"
             v[f"{p}.btc.{m}"] = f"{1e4 * later['inside_coin'][m]['estimate']:.2f}"
@@ -258,13 +258,16 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
                 v[f"{p}.{name}.{m}"] = percent(later["arbitrage"][m][key])
             gap, error = later["differences_inside"], later["inside_vol"][m]["estimate"]
             ours, linear = -gap[f"{e}_minus_{m}"]["estimate"], gap[f"linear_minus_{m}"]["estimate"]
-            v[f"{p}.vs_{m}"], v[f"{p}.ssvi_vs_{m}"] = (signed(gap[f"{x}_minus_{m}"]) for x in (e, "ssvi"))
+            v[f"{p}.vs_{m}"], v[f"{p}.linear_vs_{m}"] = (signed(gap[f"{x}_minus_{m}"]) for x in (e, "linear"))
             v[f"{p}.{m}_size"] = "{:.3f} ({:.3f} to {:.3f})".format(
                 *(-gap[f"{e}_minus_{m}"][k] for k in ("estimate", "hi", "lo"))
             )
             v[f"{p}.largest.{m}"] = f"{later['largest_error_inside'][m]:,.0f}"
             v[f"{p}.{m}_cut"] = f"{100 * ours / error:.0f}%"
             v[f"{p}.{m}_share"] = f"{100 * linear / (linear + ours):.0f}%"  # of the lead over linear interpolation
+        rest = later["akima_without_its_worst_strike"]
+        v[f"{p}.akima_rest"] = f"{rest['error']:.3f}"
+        v[f"{p}.vs_akima_rest"] = signed(rest["differences_inside"][f"{e}_minus_akima"])
         v[f"{p}.strikes_scored"] = f"{q['strikes_scored']:,}"
         v[f"{p}.smiles"] = f"{q['slices_tested'] // 5:,}"
         n = (dt.date.fromisoformat(r["last_day"]) - dt.date.fromisoformat(r["first_day"])).days + 1
@@ -348,9 +351,14 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
         tau = {(1.0, 3.0): "1-3", (3.0, 10.0): "3-10", (10.0, 35.0): "10-35", (35.0, 400.1): "35-400"}
         z = {None: "z < -1.5", -1.5: "-1.5 to -0.5", -0.5: "-0.5 to 0.5", 0.5: "0.5 to 1.5", 1.5: "z > 1.5"}
         grid = {(tuple(b["tau"]), b["z"][0]): b for b in q["buckets"]}
-        smooth = {(tuple(b["tau"]), b["z"][0]): min(b["vol"].values()) for b in load("baselines")["holdout"]["buckets"]}
-        cells = [(b["vol"][final["entrant"]], smooth[key]) for key, b in grid.items() if "vol" in b]
-        v["cells"], v["cells_lost"] = str(len(cells)), str(sum(ours > curve for ours, curve in cells))
+        smooth = {
+            (tuple(b["tau"]), b["z"][0]): min(b["vol"][m] for m in CURVES)
+            for b in load("baselines")["holdout"]["buckets"]
+        }
+        shown = [key for key, b in grid.items() if "vol" in b]
+        lost = [key for key in shown if grid[key]["vol"][final["entrant"]] > smooth[key]]
+        v["cells"], v["cells_lost"] = str(len(shown)), str(len(lost))
+        v["cells_lost_outer"] = str(sum(lo in (None, 1.5) for _, lo in lost))
         v["q1_buckets"] = table(
             ["Days to expiry", *z.values()],
             [

@@ -45,8 +45,12 @@ competitor: it sees the order book of the very option being priced.
   in development, {{rehearsal.P1}} in the rehearsal, {{holdout.P1}} in the holdout.
 - Against the smooth baselines† the lead is smaller, and in every period the 97.5% interval excludes zero. Constrained SVI minus PCHIP:
   {{development.vs_pchip}}, {{rehearsal.vs_pchip}}, {{holdout.vs_pchip}}. Minus Akima: {{development.vs_akima}},
-  {{rehearsal.vs_akima}}, {{holdout.vs_akima}}. Akima beats PCHIP in development and the holdout but not in the rehearsal
-  ({{rehearsal.inside.akima}} against {{rehearsal.inside.pchip}}), where its curve overshoots on a few noisy strikes and is off by {{rehearsal.largest.akima}} points on the worst.
+  {{rehearsal.vs_akima}}, {{holdout.vs_akima}}. One strike distorts the rehearsal: there Akima's curve
+  overshoots by {{rehearsal.largest.akima}} points. Without it Akima scores {{rehearsal.akima_rest}} instead of {{rehearsal.inside.akima}} (PCHIP {{rehearsal.inside.pchip}}), and
+  constrained SVI minus Akima is {{rehearsal.vs_akima_rest}}.
+- The share of the lead over linear interpolation that a smooth curve gets too, in development, rehearsal and holdout: PCHIP {{development.pchip_share}},
+  {{rehearsal.pchip_share}} and {{holdout.pchip_share}}, Akima {{development.akima_share}}, {{rehearsal.akima_share}} and {{holdout.akima_share}}. Part of it is not about smoothness: the planned linear interpolation
+  joins the squared volatilities. Straight lines between the volatilities themselves† score {{holdout.inside.linear_vol}} in the holdout, {{holdout.linear_vol_share}} of the lead.
 - SSVI minus linear interpolation (95% intervals): {{development.ssvi_diff}}, {{rehearsal.ssvi_diff}}, {{holdout.ssvi_diff}}.
 - Outside the fitted strikes the constraints matter: unconstrained SVI is off by {{holdout.outside.svi}} points, the constrained
   surface by {{holdout.outside.constrained}}.
@@ -62,8 +66,7 @@ SVI / the better of PCHIP† and Akima† in that cell / linear interpolation, i
 
 {{q1_buckets}}
 
-The surface loses to the better smooth curve in {{cells_lost}} of {{cells}} cells: three at the outer strikes, and one that is all but tied (35-400 days,
-0.5 to 1.5).
+The surface loses to the better smooth curve in {{cells_lost}} of {{cells}} cells, {{cells_lost_outer}} of them at the outer strikes.
 
 ## Q2. Does a smile-aware hedge beat the Black delta?
 

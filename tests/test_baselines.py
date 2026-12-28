@@ -1,4 +1,4 @@
-"""The smooth interpolations of scripts/baselines.py, on made-up trades that go through the code of Q1."""
+"""The added interpolations of scripts/baselines.py, on made-up trades that go through the code of Q1."""
 
 import sys
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from scipy.interpolate import Akima1DInterpolator, PchipInterpolator
+from scipy.interpolate import Akima1DInterpolator, PchipInterpolator, interp1d
 from volsurf import _core
 from volsurf.data.prepare import DAY_MS, HOUR_MS, YEAR_MS
 from volsurf.study import controls, q1
@@ -15,9 +15,10 @@ from volsurf.study import trades as T
 # after volsurf, so that the installed package is tested and not the source folder
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 import baselines  # noqa: E402
+import report  # noqa: E402
 
 SNAP = 482402  # 02:00 UTC
-SCIPY = {"pchip": PchipInterpolator, "akima": Akima1DInterpolator}
+SCIPY = {"pchip": PchipInterpolator, "akima": Akima1DInterpolator, "linear_vol": interp1d}
 
 
 def trades(seed: int = 0, strikes: int = 13) -> pd.DataFrame:
@@ -71,7 +72,7 @@ def fitted() -> T.Fitted:
         return T.fit_cells(cells, _core.FitConfig())
 
 
-@pytest.mark.parametrize("curve", ["pchip", "akima"])
+@pytest.mark.parametrize("curve", list(SCIPY))
 def test_curves_are_scipys_between_the_strikes_and_flat_beyond_them(fitted, curve):
     rng = np.random.default_rng(1)
     row = rng.integers(0, 3, 600)  # slices in any order, as in the study
@@ -108,10 +109,10 @@ def test_planned_methods_are_unchanged_next_to_the_curves(monkeypatch):
     assert (T.fit_cells, T.total_variance, q1.METHODS) == before
     for name in ("strikes", "later", "checks"):
         pd.testing.assert_frame_equal(both[name][planned[name].columns], planned[name], check_exact=True)
-        assert {c.split("_")[1] for c in both["strikes"] if c.startswith("vol_")} >= {"pchip", "akima"}
+        assert {c.removeprefix("vol_") for c in both["strikes"] if c.startswith("vol_")} >= set(SCIPY)
 
 
-@pytest.mark.parametrize("curve", ["pchip", "akima"])
+@pytest.mark.parametrize("curve", list(SCIPY))
 def test_a_held_out_strike_never_reaches_the_curve_that_prices_it(monkeypatch, curve):
     """Moving the trades of one strike must move its own errors by exactly that much: the curve stays where it was."""
     t = trades()
@@ -140,3 +141,56 @@ def test_a_changed_planned_result_stops_the_run():
     new["buckets"][0]["vol"]["linear"] = 1.001
     with pytest.raises(SystemExit, match="linear"):
         baselines.check_planned(new, stored)
+
+
+def test_the_summary_is_the_day_equal_difference_on_interior_strikes(monkeypatch):
+    t = trades()
+    days = [
+        trades(seed).assign(
+            timestamp=t["timestamp"] + seed * DAY_MS, expiry=t["expiry"] + seed * DAY_MS, k=t["k"] * (1 + 0.01 * seed)
+        )
+        for seed in range(21)
+    ]
+    monkeypatch.setattr(q1, "MIN_DAYS_PER_CELL", 5)
+    monkeypatch.setattr(T, "load", lambda files: priced(pd.concat(days, ignore_index=True)))
+    planned = q1.summarise(q1.run_days([Path("days")]), "constrained")
+    stored = {"entrant": "constrained", "q1": baselines.study.plain(planned)}
+    monkeypatch.setattr(baselines.study, "read", lambda period: stored)
+    r = baselines.run([Path("days")])
+    got = baselines.summarise("development", r)
+
+    s = r["strikes"][r["strikes"]["inside"]]
+    assert 0 < len(s) < len(r["strikes"])
+    error = {m: s.groupby(s["snap"] // 24)[f"vol_{m}"].mean() * 100 for m in ("constrained", "linear", "akima")}
+    assert got["days"] == 21 and got["inside_vol"]["akima"]["estimate"] == pytest.approx(error["akima"].mean())
+    for m in ("constrained", "linear"):
+        d = got["differences_inside"][f"{m}_minus_akima"]
+        gap = (error[m] - error["akima"]).to_numpy()
+        assert d["estimate"] == pytest.approx(gap.mean()) and d["level"] == 0.975
+        assert (d["lo"], d["hi"]) == pytest.approx([q1._interval(gap, level=0.975)[x] for x in ("lo", "hi")])
+    rest = s.drop(index=s["vol_akima"].idxmax())
+    without = got["akima_without_its_worst_strike"]
+    assert len(rest) == len(s) - 1
+    assert without["error"] == pytest.approx(100 * rest.groupby(rest["snap"] // 24)["vol_akima"].mean().mean())
+    assert got["largest_error_inside"]["akima"] == pytest.approx(100 * s["vol_akima"].max())
+    assert got["buckets"] and set(got["buckets"][0]["vol"]) == set(baselines.CURVES)
+
+
+def test_the_pages_compare_the_stored_errors_correctly():
+    results = {p: report.load(p) for p in report.PERIODS}
+    v = report.values(results)
+    later = report.load("baselines")
+    for p, r in results.items():
+        table = r["q1"]["inside_vol"]
+        ours, linear = table["constrained"]["estimate"], table["linear"]["estimate"]
+        for c in ("pchip", "akima", "linear_vol"):
+            curve = later[p]["inside_vol"][c]["estimate"]
+            assert v[f"{p}.{c}_cut"] == f"{100 * (1 - ours / curve):.0f}%"
+            assert v[f"{p}.{c}_share"] == f"{100 * (linear - curve) / (linear - ours):.0f}%"
+            assert v[f"{p}.vs_{c}"].startswith(f"{ours - curve:+.3f} (")
+    cells = {(b["tau"][0], b["z"][0]): b["vol"] for b in results["holdout"]["q1"]["buckets"] if "vol" in b}
+    curves = {(b["tau"][0], b["z"][0]): b["vol"] for b in later["holdout"]["buckets"]}
+    lost = [k for k, x in cells.items() if any(curves[k][c] < x["constrained"] for c in ("pchip", "akima"))]
+    outer = [k for k in lost if k[1] in (None, 1.5)]
+    want = (len(cells), len(lost), len(outer))
+    assert (v["cells"], v["cells_lost"], v["cells_lost_outer"]) == tuple(map(str, want))

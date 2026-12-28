@@ -323,12 +323,13 @@ curved smile, and the plan did not see that. `scripts/baselines.py` now scores P
 on the same strikes in all three periods and writes `results/baselines.json`.
 
 - *Status.* Exploratory. This was not pre-registered: every holdout result was known when the two methods were chosen. It tuned nothing,
-  since neither has a setting, and it changed no planned result: the planned methods, the entrant, P1, P2 and `results/holdout.json` are as
-  they were. The script computes all planned Q1 numbers again beside the new ones and stops if one differs from the stored value.
+  both being used as SciPy defines them, and it changed no planned result: the planned methods, the entrant, P1, P2 and `results/holdout.json`
+  are as they were. The script computes all planned Q1 numbers again beside the new ones and stops if one differs from the stored value.
 - *Method.* For each expiry, a curve through the implied volatilities of the fitted strikes as a function of `k`, held flat beyond the end
   strikes, as for linear interpolation. Cells, folds, filters, scoring and arbitrage tests are those of Q1. The intervals are 97.5%
   ones like that of P1, without a correction for the number of comparisons. Akima can fall below zero between noisy strikes; such a
-  volatility counts as zero. Squaring it instead, as a first trial did, changes Akima's error by less than 0.004 points in every period.
+  volatility counts as zero. A first trial squared it instead, which makes a negative volatility look valid; over all three periods that changed
+  Akima's error by 0.0003, 0.0037 and less than 0.0001 points.
 
 | Interior error, points | Development | Rehearsal | Holdout |
 | --- | ---: | ---: | ---: |
@@ -340,13 +341,20 @@ on the same strikes in all three periods and writes `results/baselines.json`.
 | Constrained SVI minus Akima | -0.033 (-0.041 to -0.025) | -0.066 (-0.126 to -0.034) | -0.038 (-0.060 to -0.021) |
 
 - *What it changes in the reading of P1.* In the holdout constrained SVI is 20% better than linear interpolation but only 7% better than PCHIP
-  and 6% better than Akima, which get 68% and 75% of its lead over linear interpolation. The statement agreed in change 3, that the gain comes
+  and 6% better than Akima, which get 68% and 75% of its lead over linear interpolation there (65% and 70% in development, 60% and 47% in the
+  rehearsal). The statement agreed in change 3, that the gain comes
   from the shape of SVI, was too strong and is replaced: most of the gain over linear interpolation is available to a standard smooth
   interpolation of the same strikes, and the fitted SVI curve adds the rest. The other half of that statement stands, since free SVI gains as
   much as constrained SVI: none of it comes from removing arbitrage. The 20% is not quoted without the 7% and 6%.
 - *Arbitrage.* Smoothness does not remove it: between traded strikes 75.7% of PCHIP smiles and 75.9% of Akima smiles have some in the
   holdout, against 77.4% for linear interpolation and none for constrained SVI.
-- *Akima in the rehearsal* is worse than PCHIP because it overshoots on a few noisy strikes. On the worst it is off by 1,553 points.
+- *One strike in the rehearsal.* Two fitted strikes lie almost at the same `k`, Akima's curve between their neighbours overshoots, and it is off by 1,553
+  points. That strike alone puts Akima behind PCHIP: without it Akima scores 0.595, and constrained SVI minus Akima is -0.046 (-0.060 to -0.032)
+  instead of -0.066. With it, the interval of linear interpolation minus Akima includes zero in that period (0.057, -0.006 to 0.096).
+- *Variance or volatility.* The planned linear interpolation joins squared volatilities, while the two curves join volatilities. An independent check of
+  this change asked how much of the gap that explains, so the script also scores straight lines between the volatilities: 0.626, 0.629 and
+  0.710, which is 33%, 35% and 36% of the lead over the planned version. The smooth curves add to that. The surface is 13% better than these
+  straight lines in the holdout.
 
 ## Extension: Heston against SSVI (written before any Heston fit to this data)
 

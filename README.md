@@ -54,8 +54,12 @@ competitor: it sees the order book of the very option being priced.
   in development, -0.123 (-0.143 to -0.104) in the rehearsal, -0.150 (-0.174 to -0.129) in the holdout.
 - Against the smooth baselines† the lead is smaller, and in every period the 97.5% interval excludes zero. Constrained SVI minus PCHIP:
   -0.038 (-0.045 to -0.031), -0.049 (-0.061 to -0.037), -0.049 (-0.068 to -0.033). Minus Akima: -0.033 (-0.041 to -0.025),
-  -0.066 (-0.126 to -0.034), -0.038 (-0.060 to -0.021). Akima beats PCHIP in development and the holdout but not in the rehearsal
-  (0.615 against 0.598), where its curve overshoots on a few noisy strikes and is off by 1,553 points on the worst.
+  -0.066 (-0.126 to -0.034), -0.038 (-0.060 to -0.021). One strike distorts the rehearsal: there Akima's curve
+  overshoots by 1,553 points. Without it Akima scores 0.595 instead of 0.615 (PCHIP 0.598), and
+  constrained SVI minus Akima is -0.046 (-0.060 to -0.032).
+- The share of the lead over linear interpolation that a smooth curve gets too, in development, rehearsal and holdout: PCHIP 65%,
+  60% and 68%, Akima 70%, 47% and 75%. Part of it is not about smoothness: the planned linear interpolation
+  joins the squared volatilities. Straight lines between the volatilities themselves† score 0.710 in the holdout, 36% of the lead.
 - SSVI minus linear interpolation (95% intervals): +0.116 (0.092 to 0.142), +0.025 (-0.002 to 0.054), +0.097 (0.049 to 0.145).
 - Outside the fitted strikes the constraints matter: unconstrained SVI is off by 5.512 points, the constrained
   surface by 1.196.
@@ -76,8 +80,7 @@ SVI / the better of PCHIP† and Akima† in that cell / linear interpolation, i
 | 10-35 | 0.65 / 0.69 / 0.91 | 0.60 / 0.63 / 0.89 | 0.50 / 0.51 / 0.58 | 0.51 / 0.57 / 0.66 | 0.78 / 0.90 / 1.00 |
 | 35-400 | 0.63 / 0.60 / 1.12 | 0.43 / 0.47 / 0.88 | 0.28 / 0.31 / 0.46 | 0.32 / 0.32 / 0.44 | 0.79 / 0.71 / 0.89 |
 
-The surface loses to the better smooth curve in 4 of 18 cells: three at the outer strikes, and one that is all but tied (35-400 days,
-0.5 to 1.5).
+The surface loses to the better smooth curve in 4 of 18 cells, 3 of them at the outer strikes.
 
 ## Q2. Does a smile-aware hedge beat the Black delta?
 

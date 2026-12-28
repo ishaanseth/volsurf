@@ -24,5 +24,5 @@ python scripts/baselines.py
 python scripts/diagnostics.py >/dev/null
 python scripts/heston.py >/dev/null
 python scripts/report.py
-git -c safe.directory='*' diff --stat -- README.md docs results
+git -c safe.directory='*' diff --stat -- README.md FACTS.md docs results
 echo "done: any file listed above differs from the committed one"
