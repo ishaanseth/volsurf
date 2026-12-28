@@ -172,8 +172,13 @@ def test_the_summary_is_the_day_equal_difference_on_interior_strikes(monkeypatch
     without = got["akima_without_its_worst_strike"]
     assert len(rest) == len(s) - 1
     assert without["error"] == pytest.approx(100 * rest.groupby(rest["snap"] // 24)["vol_akima"].mean().mean())
+    left = 100 * rest.groupby(rest["snap"] // 24)[["vol_constrained", "vol_akima"]].mean()
+    gap = without["differences_inside"]["constrained_minus_akima"]["estimate"]
+    assert gap == pytest.approx((left["vol_constrained"] - left["vol_akima"]).mean())
     assert got["largest_error_inside"]["akima"] == pytest.approx(100 * s["vol_akima"].max())
-    assert got["buckets"] and set(got["buckets"][0]["vol"]) == set(baselines.CURVES)
+    with baselines.registered():
+        cells = [b["vol"] for b in q1.summarise(r, "constrained")["buckets"] if "vol" in b]
+    assert cells and [b["vol"] for b in got["buckets"]] == [{c: x[c] for c in baselines.CURVES} for x in cells]
 
 
 def test_the_pages_compare_the_stored_errors_correctly():
@@ -188,6 +193,10 @@ def test_the_pages_compare_the_stored_errors_correctly():
             assert v[f"{p}.{c}_cut"] == f"{100 * (1 - ours / curve):.0f}%"
             assert v[f"{p}.{c}_share"] == f"{100 * (linear - curve) / (linear - ours):.0f}%"
             assert v[f"{p}.vs_{c}"].startswith(f"{ours - curve:+.3f} (")
+            d = later[p]["differences_inside"][f"constrained_minus_{c}"]
+            assert v[f"{p}.{c}_size"] == f"{-d['estimate']:.3f} ({-d['hi']:.3f} to {-d['lo']:.3f})"
+        d = later[p]["akima_without_its_worst_strike"]["differences_inside"]["constrained_minus_akima"]
+        assert v[f"{p}.vs_akima_rest"] == f"{d['estimate']:+.3f} ({d['lo']:.3f} to {d['hi']:.3f})"
     cells = {(b["tau"][0], b["z"][0]): b["vol"] for b in results["holdout"]["q1"]["buckets"] if "vol" in b}
     curves = {(b["tau"][0], b["z"][0]): b["vol"] for b in later["holdout"]["buckets"]}
     lost = [k for k, x in cells.items() if any(curves[k][c] < x["constrained"] for c in ("pchip", "akima"))]

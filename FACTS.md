@@ -2,7 +2,8 @@
 
 Every headline number of this project, where it is stored and which command writes it. The numbers below are filled in
 from `results/` by `python scripts/report.py`, and `--check` fails if they differ. All commands run in the project's
-container; `scripts/reproduce.sh` runs them all.
+container. `scripts/reproduce.sh` recomputes the numbers of the studies but not the benchmark. `run_study.py holdout` runs only once, so
+the script checks its numbers with `run_study.py reproduce`.
 
 | Statement | Number | Stored in | Command |
 | --- | --- | --- | --- |
@@ -14,7 +15,7 @@ container; `scripts/reproduce.sh` runs them all.
 | Constrained SVI minus PCHIP†, 97.5% interval | -0.049 (-0.068 to -0.033) vol points | `results/baselines.json`: `holdout.differences_inside` | `python scripts/baselines.py` |
 | Constrained SVI minus Akima†, 97.5% interval | -0.038 (-0.060 to -0.021) vol points | same | same |
 | Error of constrained SVI below linear / PCHIP† / Akima† | 20% / 7% / 6% | from the rows above | `python scripts/report.py` |
-| Share of the lead over linear interpolation that PCHIP† / Akima† get too | 68% / 75% | from the rows above | same |
+| Share of the lead over linear interpolation that PCHIP† / Akima† get too | 68% / 75% | from the rows above, before rounding | same |
 | Holdout | 27 June 2026 to 26 December 2026, planned methods scored once | `results/holdout.json`: `first_day`, `last_day` | `python scripts/run_study.py holdout` |
 | Trades scored for pricing in the holdout | 151,451 | `q1.trades_scored` | same |
 | Smiles with arbitrage between traded strikes, constrained SVI / linear | 0 / 77.4% | `q1.arbitrage` | same |

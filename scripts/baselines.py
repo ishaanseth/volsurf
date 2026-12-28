@@ -99,7 +99,7 @@ def registered() -> Iterator[None]:
 
 
 def project(new: Any, stored: Any) -> Any:
-    """``new`` without what ``stored`` does not have, which is the values of the two curves."""
+    """``new`` without what ``stored`` does not have, which is the values of the added curves."""
     if isinstance(stored, dict):
         return {k: project(new[k], v) for k, v in stored.items()}
     if isinstance(stored, list):

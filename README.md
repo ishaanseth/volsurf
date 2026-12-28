@@ -27,6 +27,9 @@ This is a measurement study, not a trading strategy.
 
 ![Error on held-out strikes and share of smiles with arbitrage](docs/q1_accuracy.png)
 
+The lines are 95% intervals of each error on its own. All methods are scored on the same days, so the differences between them, given
+below, are known more precisely than the overlap suggests.
+
 Six times a day, the strikes of every expiry with at least 8 traded strikes in the past hour are split into five parts; each part is
 priced by a surface fitted to the other four. Holdout, 27 June 2026 to 26 December 2026: 731 snapshots, 40,113 held-out
 strikes (35,996 inside the fitted range), 151,451 trades.
@@ -58,8 +61,9 @@ competitor: it sees the order book of the very option being priced.
   overshoots by 1,553 points. Without it Akima scores 0.595 instead of 0.615 (PCHIP 0.598), and
   constrained SVI minus Akima is -0.046 (-0.060 to -0.032).
 - The share of the lead over linear interpolation that a smooth curve gets too, in development, rehearsal and holdout: PCHIP 65%,
-  60% and 68%, Akima 70%, 47% and 75%. Part of it is not about smoothness: the planned linear interpolation
-  joins the squared volatilities. Straight lines between the volatilities themselves† score 0.710 in the holdout, 36% of the lead.
+  60% and 68%, Akima 70%, 47% and 75%. The planned linear interpolation joins the squared
+  volatilities, which makes straight lines worse: straight lines between the volatilities themselves, also added after scoring, get
+  0.710 in the holdout, 36% of the lead.
 - SSVI minus linear interpolation (95% intervals): +0.116 (0.092 to 0.142), +0.025 (-0.002 to 0.054), +0.097 (0.049 to 0.145).
 - Outside the fitted strikes the constraints matter: unconstrained SVI is off by 5.512 points, the constrained
   surface by 1.196.
@@ -80,7 +84,8 @@ SVI / the better of PCHIP† and Akima† in that cell / linear interpolation, i
 | 10-35 | 0.65 / 0.69 / 0.91 | 0.60 / 0.63 / 0.89 | 0.50 / 0.51 / 0.58 | 0.51 / 0.57 / 0.66 | 0.78 / 0.90 / 1.00 |
 | 35-400 | 0.63 / 0.60 / 1.12 | 0.43 / 0.47 / 0.88 | 0.28 / 0.31 / 0.46 | 0.32 / 0.32 / 0.44 | 0.79 / 0.71 / 0.89 |
 
-The surface loses to the better smooth curve in 4 of 18 cells, 3 of them at the outer strikes.
+The surface loses to the better smooth curve in 4 of 18 cells, 3 of them at the outer strikes; the other one is a tie at the two
+decimals shown.
 
 ## Q2. Does a smile-aware hedge beat the Black delta?
 

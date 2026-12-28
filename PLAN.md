@@ -351,10 +351,11 @@ on the same strikes in all three periods and writes `results/baselines.json`.
 - *One strike in the rehearsal.* Two fitted strikes lie almost at the same `k`, Akima's curve between their neighbours overshoots, and it is off by 1,553
   points. That strike alone puts Akima behind PCHIP: without it Akima scores 0.595, and constrained SVI minus Akima is -0.046 (-0.060 to -0.032)
   instead of -0.066. With it, the interval of linear interpolation minus Akima includes zero in that period (0.057, -0.006 to 0.096).
-- *Variance or volatility.* The planned linear interpolation joins squared volatilities, while the two curves join volatilities. An independent check of
+- *Variance or volatility.* The planned linear interpolation joins squared volatilities, while the two curves join volatilities. A check of
   this change asked how much of the gap that explains, so the script also scores straight lines between the volatilities: 0.626, 0.629 and
-  0.710, which is 33%, 35% and 36% of the lead over the planned version. The smooth curves add to that. The surface is 13% better than these
-  straight lines in the holdout.
+  0.710, which is 33%, 35% and 36% of the lead over the planned version. The smooth curves get more. For them the quantity hardly
+  matters: in a side check on 200 development days, PCHIP through the squared volatilities is within 0.002 points of PCHIP through the
+  volatilities. The surface is 13% better than straight lines in volatility in the holdout.
 
 ## Extension: Heston against SSVI (written before any Heston fit to this data)
 

@@ -27,6 +27,9 @@ This is a measurement study, not a trading strategy.
 
 ![Error on held-out strikes and share of smiles with arbitrage](docs/q1_accuracy.png)
 
+The lines are 95% intervals of each error on its own. All methods are scored on the same days, so the differences between them, given
+below, are known more precisely than the overlap suggests.
+
 Six times a day, the strikes of every expiry with at least 8 traded strikes in the past hour are split into five parts; each part is
 priced by a surface fitted to the other four. Holdout, {{holdout_dates}}: {{holdout.snapshots}} snapshots, {{holdout.strikes_scored}} held-out
 strikes ({{holdout.strikes_inside}} inside the fitted range), {{holdout.trades_scored}} trades.
@@ -49,8 +52,9 @@ competitor: it sees the order book of the very option being priced.
   overshoots by {{rehearsal.largest.akima}} points. Without it Akima scores {{rehearsal.akima_rest}} instead of {{rehearsal.inside.akima}} (PCHIP {{rehearsal.inside.pchip}}), and
   constrained SVI minus Akima is {{rehearsal.vs_akima_rest}}.
 - The share of the lead over linear interpolation that a smooth curve gets too, in development, rehearsal and holdout: PCHIP {{development.pchip_share}},
-  {{rehearsal.pchip_share}} and {{holdout.pchip_share}}, Akima {{development.akima_share}}, {{rehearsal.akima_share}} and {{holdout.akima_share}}. Part of it is not about smoothness: the planned linear interpolation
-  joins the squared volatilities. Straight lines between the volatilities themselves† score {{holdout.inside.linear_vol}} in the holdout, {{holdout.linear_vol_share}} of the lead.
+  {{rehearsal.pchip_share}} and {{holdout.pchip_share}}, Akima {{development.akima_share}}, {{rehearsal.akima_share}} and {{holdout.akima_share}}. The planned linear interpolation joins the squared
+  volatilities, which makes straight lines worse: straight lines between the volatilities themselves, also added after scoring, get
+  {{holdout.inside.linear_vol}} in the holdout, {{holdout.linear_vol_share}} of the lead.
 - SSVI minus linear interpolation (95% intervals): {{development.ssvi_diff}}, {{rehearsal.ssvi_diff}}, {{holdout.ssvi_diff}}.
 - Outside the fitted strikes the constraints matter: unconstrained SVI is off by {{holdout.outside.svi}} points, the constrained
   surface by {{holdout.outside.constrained}}.
@@ -66,7 +70,8 @@ SVI / the better of PCHIP† and Akima† in that cell / linear interpolation, i
 
 {{q1_buckets}}
 
-The surface loses to the better smooth curve in {{cells_lost}} of {{cells}} cells, {{cells_lost_outer}} of them at the outer strikes.
+The surface loses to the better smooth curve in {{cells_lost}} of {{cells}} cells, {{cells_lost_outer}} of them at the outer strikes; the other one is a tie at the two
+decimals shown.
 
 ## Q2. Does a smile-aware hedge beat the Black delta?
 
