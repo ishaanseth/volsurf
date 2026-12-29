@@ -7,7 +7,8 @@ the script checks its numbers with `run_study.py reproduce`.
 
 | Statement | Number | Stored in | Command |
 | --- | --- | --- | --- |
-| Option trades in the study, both periods | {{trades}} | `results/data_summary.json` | `python scripts/prepare.py` |
+| Option trades downloaded, all periods | {{trades}} | `results/data_summary.json` | `python scripts/prepare.py` |
+| Trades scored as held-out prices, all periods | {{trades_scored}} | `results/development.json`, `rehearsal.json`, `holdout.json`: `q1.trades_scored` | `python scripts/run_study.py`, once per period |
 | Interior error on held-out strikes, holdout, constrained SVI | {{holdout.inside.constrained}} vol points | `results/holdout.json`: `q1.inside_vol.constrained` | `python scripts/run_study.py holdout` |
 | The same, linear interpolation | {{holdout.inside.linear}} vol points | `q1.inside_vol.linear` | same |
 | The same, PCHIP† / Akima† | {{holdout.inside.pchip}} / {{holdout.inside.akima}} vol points | `results/baselines.json`: `holdout.inside_vol` | `python scripts/baselines.py` |

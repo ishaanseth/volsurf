@@ -1,7 +1,8 @@
 # volsurf: pricing and hedging Bitcoin options with an arbitrage-free volatility surface
 
 A C++20 engine (Black-76 and coin-settled prices, Greeks, implied volatility, Heston, SVI and SSVI surfaces) with
-Python bindings, tested on **9,586,235 real Deribit BTC option trades**. The study was planned in advance
+Python bindings, and a study built on **9,586,235 real Deribit BTC option trades**, 1,089,780 of them scored as prices held
+out of the fit. The study was planned in advance
 ([PLAN.md](PLAN.md)) and its last six months were scored once. Two stronger baselines were added after that; they are marked †.
 
 **Findings on the holdout**
@@ -212,10 +213,11 @@ docker run --rm --platform linux/amd64 --cpus 8 --memory 8g -v "$PWD:/work" vols
 ```
 
 This builds and tests the engine, recomputes and compares every number of both studies, then redraws the figures and this
-page. The benchmark is not rerun. On other processors rounding differs, and with it the last digits of the constrained fits. The first run downloads the trades from Deribit's public history server, which takes hours; raw data is not in
+page. The benchmark is not rerun. On other processors rounding differs, and with it the last digits of the constrained fits; the script stops at a
+relative difference above 1e-6 and prints it. The first run downloads the trades from Deribit's public history server, which takes hours; raw data is not in
 the repository.
 
-As a library: `pip install .`, then
+As a library, on Linux with GCC 13 or Clang 18: `pip install .`, then
 
 ```python
 from volsurf import _core

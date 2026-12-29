@@ -165,6 +165,7 @@ def values(results: dict[str, dict[str, Any]]) -> dict[str, str]:
     v: dict[str, str] = {}
     data, fwd, bench, ctl = (load(n) for n in ("data_summary", "forward_check", "benchmark", "controls"))
     v["trades"] = f"{data['completeness']['trades']:,}"
+    v["trades_scored"] = f"{sum(r['q1']['trades_scored'] for r in results.values()):,}"
     v["instruments"] = f"{data['completeness']['instruments']:,}"
     v["missing"] = str(data["completeness"]["missing"])
     v["fwd_median"], v["fwd_p95"] = (f"{fwd['all'][k]:.1f}" for k in ("median_abs_bp", "p95_abs_bp"))

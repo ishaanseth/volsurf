@@ -213,9 +213,9 @@ constrained SVI 0.67. Q2 over 88 scored days: `G` = 1.4%, 97.5% interval -6.8% t
   scales to about 0.083, so the 97.5% interval will be about +-0.19 wide and only a variance reduction of roughly
   23% would be found with 80% probability. A null result for Q2 is therefore weak evidence of no effect.
 
-**3. After an independent check of the mathematics, data flow, statistics and C++, before the rehearsal**
-(28 December 2026). The check included a separate implementation in plain Python, written from this plan without
-reading the engine: it found the same 46,012 hedged pairs with identical prices and fills, `G` = 4.4% against
+**3. After a second check of the mathematics, data flow, statistics and C++, before the rehearsal**
+(28 December 2026). The check included a second implementation in plain Python, written from this plan and not from the
+engine (it is not in this repository): it found the same 46,012 hedged pairs with identical prices and fills, `G` = 4.4% against
 4.3%, and the interior errors of flat, linear and SVI within 0.022 points on 41 days. The data were then
 prepared again and the forward check, the development run and all controls repeated with the corrected code.
 
@@ -260,7 +260,7 @@ smiles would be pulled towards SSVI. The correction was made to remove the viola
 error. It leaves none in the development period and pulls 12% of smiles towards SSVI instead of 5%. The
 difference between SSVI and linear interpolation is reported next to P1 in every period.
 
-*Statements agreed before the rehearsal*
+*Statements fixed before the rehearsal*
 
 - *P1.* Allowed: "constrained SVI had a lower (or higher) interior error than linear interpolation by X points",
   with free SVI and SSVI in the same table. On development data free SVI gains as much and SSVI, which is
@@ -342,7 +342,7 @@ on the same strikes in all three periods and writes `results/baselines.json`.
 
 - *What it changes in the reading of P1.* In the holdout constrained SVI is 20% better than linear interpolation but only 7% better than PCHIP
   and 6% better than Akima, which get 68% and 75% of its lead over linear interpolation there (65% and 70% in development, 60% and 47% in the
-  rehearsal). The statement agreed in change 3, that the gain comes
+  rehearsal). The statement fixed in change 3, that the gain comes
   from the shape of SVI, was too strong and is replaced: most of the gain over linear interpolation is available to a standard smooth
   interpolation of the same strikes, and the fitted SVI curve adds the rest. The other half of that statement stands, since free SVI gains as
   much as constrained SVI: none of it comes from removing arbitrage. The 20% is not quoted without the 7% and 6%.
@@ -351,8 +351,8 @@ on the same strikes in all three periods and writes `results/baselines.json`.
 - *One strike in the rehearsal.* Two fitted strikes lie almost at the same `k`, Akima's curve between their neighbours overshoots, and it is off by 1,553
   points. That strike alone puts Akima behind PCHIP: without it Akima scores 0.595, and constrained SVI minus Akima is -0.046 (-0.060 to -0.032)
   instead of -0.066. With it, the interval of linear interpolation minus Akima includes zero in that period (0.057, -0.006 to 0.096).
-- *Variance or volatility.* The planned linear interpolation joins squared volatilities, while the two curves join volatilities. A check of
-  this change asked how much of the gap that explains, so the script also scores straight lines between the volatilities: 0.626, 0.629 and
+- *Variance or volatility.* The planned linear interpolation joins squared volatilities, while the two curves join volatilities. To see
+  how much of the gap that explains, the script also scores straight lines between the volatilities: 0.626, 0.629 and
   0.710, which is 33%, 35% and 36% of the lead over the planned version. The smooth curves get more. For them the quantity hardly
   matters: in a side check on 200 development days, PCHIP through the squared volatilities is within 0.002 points of PCHIP through the
   volatilities. The surface is 13% better than straight lines in volatility in the holdout.
